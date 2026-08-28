@@ -29,11 +29,31 @@ def test_sliding_window_accumulation(sample_precip_dataset):
     res = processor.compute_sliding_windows(sample_precip_dataset, dt_hours=1.0)
 
     assert "tp_3h" in res.data_vars
-    # 3-step shift diff of [0, 2, 5, 5, 10] with shift 3:
-    # idx 3: tp[3] - tp[0] = 5 - 0 = 5
-    # idx 4: tp[4] - tp[1] = 10 - 2 = 8
     assert res["tp_3h"].isel(time=3).values == 5.0
     assert res["tp_3h"].isel(time=4).values == 8.0
+
+
+def test_insufficient_lead_times_skips_accumulation(capsys):
+    # Dataset with only lead times: 0, 1, 2 (max span = 2h)
+    times = pd.date_range("2026-03-01 00:00", periods=3, freq="1h")
+    tp_data = np.array([0.0, 1.0, 3.0])
+    ds = xr.Dataset(
+        data_vars={"tp": (["time"], tp_data)},
+        coords={"time": times},
+    )
+
+    rules = {"tp": ["RR3h", "RR6h", "RR12h", "RR24h"]}
+    processor = AccumulationProcessor(rules)
+    res = processor.compute_sliding_windows(ds, dt_hours=1.0)
+
+    # None of 3h, 6h, 12h, 24h should be present in res.data_vars
+    assert "tp_3h" not in res.data_vars
+    assert "tp_6h" not in res.data_vars
+    assert "tp_12h" not in res.data_vars
+    assert "tp_24h" not in res.data_vars
+
+    captured = capsys.readouterr()
+    assert "Échéances insuffisantes" in captured.out
 
 
 def test_vector_wind_calculations():

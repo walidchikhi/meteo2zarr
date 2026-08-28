@@ -30,6 +30,13 @@ class AccumulationProcessor:
 
         new_vars: Dict[str, xr.DataArray] = {}
         time_coord = ds["time"]
+        if len(time_coord) < 2:
+            logger.info("Timeline has fewer than 2 timesteps; sliding accumulations cannot be computed.")
+            return ds
+
+        # Check the total temporal range available in the dataset
+        time_values = pd.to_datetime(time_coord.values)
+        total_time_span_hours = (time_values.max() - time_values.min()).total_seconds() / 3600.0
 
         for src_var, targets in self.accum_rules.items():
             matching_vars = []
@@ -49,12 +56,34 @@ class AccumulationProcessor:
                     if not m:
                         continue
                     hours = int(m.group(1))
+
+                    # Condition: If total available forecast span is less than the requested window N hours,
+                    # or if no pair (T, T - N) exists in the timeline, we cannot compute this sliding window.
+                    if total_time_span_hours < hours:
+                        msg = (
+                            f"[INFO] Échéances insuffisantes (plage disponible: {total_time_span_hours:.1f}h) "
+                            f"pour calculer le cumul glissant {hours}h de '{v}'. Champ ignoré."
+                        )
+                        logger.warning(msg)
+                        print(f"   [!] {msg}")
+                        continue
+
                     delta = pd.Timedelta(hours=hours)
 
                     # Compute target timestamp: T - N hours
                     prev_times = time_coord.values - delta
 
-                    # Check which timestamps have an exact matching predecessor (T - N hours)
+                    # Check if any predecessor (T - N) actually exists in the time coordinates
+                    valid_pairs = np.isin(prev_times, time_coord.values)
+                    if not np.any(valid_pairs):
+                        msg = (
+                            f"[INFO] Aucun pas de temps espacé de {hours}h trouvé dans les échéances "
+                            f"pour calculer le cumul glissant {hours}h de '{v}'. Champ ignoré."
+                        )
+                        logger.warning(msg)
+                        print(f"   [!] {msg}")
+                        continue
+
                     # Reindex on exact datetime coordinates
                     prev_src = src.reindex(time=prev_times, method=None)
                     
