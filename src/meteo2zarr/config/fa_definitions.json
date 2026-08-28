@@ -91,8 +91,8 @@
         },
         "THETA_PRIM": {
             "shortname": "theta_p",
-            "unit": "K",
-            "formula": "None",
+            "unit": "Celsius",
+            "formula": "k2c",
             "desc": "Pseudo-adiabatic potential temperature"
         },
         "CLSMAXI.TEMPERAT": {
@@ -162,19 +162,19 @@
             "desc": "V-component of wind"
         },
         "CLSVENT.ZONAL": {
-            "shortname": "u10",
+            "shortname": "10u",
             "unit": "m s-1",
             "formula": "None",
             "desc": "10m U-component of wind"
         },
         "CLSVENT.MERIDIE": {
-            "shortname": "v10",
+            "shortname": "10v",
             "unit": "m s-1",
             "formula": "None",
             "desc": "10m V-component of wind"
         },
         "CLSVENT.MERIDIEN": {
-            "shortname": "v10",
+            "shortname": "10v",
             "unit": "m s-1",
             "formula": "None",
             "desc": "10m V-component of wind"
@@ -265,14 +265,14 @@
         },
         "VITESSE_VERT": {
             "shortname": "w",
-            "unit": "m s-1",
-            "formula": "None",
+            "unit": "10e-2 Pa s-1",
+            "formula": "multiple",
             "desc": "Vertical Velocity"
         },
         "VITESSE_VE": {
             "shortname": "w",
-            "unit": "m s-1",
-            "formula": "None",
+            "unit": "10e-2 Pa s-1",
+            "formula": "multiple",
             "desc": "Vertical Velocity"
         },
         "ABS_VORTICIT": {
@@ -306,19 +306,19 @@
             "desc": "Surface Temperature (Skin)"
         },
         "CLSTEMPERATURE": {
-            "shortname": "t2",
+            "shortname": "2t",
             "unit": "Celsius",
             "formula": "k2c",
             "desc": "2m Temperature"
         },
         "CLSHUMI.RELATIVE": {
-            "shortname": "r2",
+            "shortname": "2r",
             "unit": "%",
             "formula": "percent",
             "desc": "2m Relative Humidity"
         },
         "CLSHUMI.SPECIFIQ": {
-            "shortname": "q2",
+            "shortname": "2q",
             "unit": "kg kg-1",
             "formula": "None",
             "desc": "2m Specific Humidity"
@@ -331,38 +331,38 @@
         },
         "MSLPRESSURE": {
             "shortname": "prmsl",
-            "unit": "Pa",
-            "formula": "None",
+            "unit": "hpa",
+            "formula": "pa2hpa",
             "desc": "Mean Sea Level Pressure"
         },
         "SURFPRESSION": {
             "shortname": "ps",
-            "unit": "Pa",
-            "formula": "None",
+            "unit": "hpa",
+            "formula": "pa2hpa",
             "desc": "Surface pressure"
         },
         "SURFNEBUL.HAUTE": {
             "shortname": "hcc",
-            "unit": "0-1",
-            "formula": "None",
+            "unit": "octa",
+            "formula": "octa_hcc",
             "desc": "High Cloud Cover"
         },
         "SURFNEBUL.MOYENN": {
             "shortname": "mcc",
-            "unit": "0-1",
-            "formula": "None",
+            "unit": "octa",
+            "formula": "octa_hcc",
             "desc": "Medium Cloud Cover"
         },
         "SURFNEBUL.BASSE": {
             "shortname": "lcc",
-            "unit": "0-1",
-            "formula": "None",
+            "unit": "octa",
+            "formula": "octa_hcc",
             "desc": "Low Cloud Cover"
         },
         "SURFNEBUL.TOTALE": {
             "shortname": "totcc",
             "unit": "0-1",
-            "formula": "None",
+            "formula": "octa_hcc",
             "desc": "Total Cloud Cover"
         },
         "SURFISOTPW0.MALT": {
@@ -373,45 +373,51 @@
         },
         "SURFDIAGHAIL": {
             "shortname": "hail",
-            "unit": "kg m-2",
+            "unit": "mm",
             "formula": "acc",
             "desc": "Hail Accumulation"
         },
         "SURFACCPLUIE": {
             "shortname": "tp",
-            "unit": "kg m-2",
+            "unit": "mm",
             "formula": "acc",
             "desc": "Total Precipitation Accumulation"
         },
         "SURFACCNEIGE": {
             "shortname": "tsnowp",
-            "unit": "kg m-2",
+            "unit": "mm",
             "formula": "acc",
             "desc": "Total Snowfall Accumulation"
         },
         "SURFPREC.EAU.CON": {
             "shortname": "twatp_con",
-            "unit": "kg m-2",
+            "unit": "mm",
             "formula": "acc",
             "desc": "Convective Precip"
         },
         "SURFPREC.EAU.GEC": {
             "shortname": "twatp_gec",
-            "unit": "kg m-2",
+            "unit": "mm",
             "formula": "acc",
             "desc": "Large Scale Precip"
         },
         "SURFPREC.NEI.CON": {
             "shortname": "tsnowp_con",
-            "unit": "kg m-2",
+            "unit": "mm",
             "formula": "acc",
             "desc": "Convective Precip"
         },
         "SURFPREC.NEI.GEC": {
             "shortname": "tsnowp_gec",
-            "unit": "kg m-2",
+            "unit": "mm",
             "formula": "acc",
             "desc": "Large Scale Precip"
+        },
+	"SURFDIAGHAIL": {
+            "shortname": "hail",
+            "unit": "mm",
+            "formula": "None",
+            "desc": "hail"
         },
         "AOD_DST": {
             "shortname": "aod_dst",
@@ -419,23 +425,29 @@
             "formula": "None",
             "desc": "Aerosol Optical Depth (Dust)"
         },
-        "ZN_DST": {
-            "shortname": "zn_dst",
-            "unit": "",
-            "formula": "None",
-            "desc": "Aerosol Optical Depth (Dust)"
-        },
         "FLX_DST": {
             "shortname": "flx_dst",
-            "unit": "",
-            "formula": "None",
-            "desc": "Aerosol Optical Depth (Dust)"
+            "unit": "g m-2 s-1",
+            "formula": "acc",
+            "desc": "Dust Flux"
         },
         "ZM_DST": {
             "shortname": "zm_dst",
-            "unit": "",
-            "formula": "None",
-            "desc": "Aerosol Optical Depth (Dust)"
+            "unit": "mg m-3",
+            "formula": "dst_con",
+            "desc": "Dust Mass Concentration"
+        },
+	"V015GEOPOTENTIEL": {
+            "shortname": "gh1500",
+            "unit": "mgp",
+            "formula": "div98",
+            "desc": "geopotentiel à 1.5PVU"
+        },
+	"V020GEOPOTENTIEL": {
+            "shortname": "gh2000",
+            "unit": "mgp",
+            "formula": "div98",
+            "desc": "geopotentiel à 2.0PVU"
         }
     },
     "derived_fields": {
@@ -470,8 +482,8 @@
             "recipe": {
                 "type": "vector_magnitude",
                 "sources": [
-                    "u10",
-                    "v10"
+                    "10u",
+                    "10v"
                 ]
             }
         },
@@ -482,8 +494,8 @@
             "recipe": {
                 "type": "vector_direction",
                 "sources": [
-                    "u10",
-                    "v10"
+                    "10u",
+                    "10v"
                 ]
             }
         },
@@ -513,7 +525,7 @@
         },
         "rain_aladin": {
             "shortname": "tp_aladin",
-            "unit": "kg m-2",
+            "unit": "mm",
             "desc": "Rain Accumulation",
             "recipe": {
                 "type": "accumulation",
@@ -525,7 +537,7 @@
         },
         "tsnowp_aladin": {
             "shortname": "tsnowp_aladin",
-            "unit": "kg m-2",
+            "unit": "mm",
             "desc": "Snow Accumulation",
             "recipe": {
                 "type": "accumulation",
@@ -533,6 +545,51 @@
                     "tsnowp_con",
                     "tsnowp_gec"
                 ]
+            }
+        },
+        "dewp": {
+            "shortname": "dewp",
+            "unit": "Celsius",
+            "desc": "Dew Point Temperature",
+            "recipe": {
+                "type": "dewpoint",
+                "sources": ["t", "r"]
+            }
+        },
+        "kx": {
+            "shortname": "kx",
+            "unit": "Celsius",
+            "desc": "K-Index",
+            "recipe": {
+                "type": "k_index",
+                "sources": ["t850", "t500", "t700", "r850", "r700"]
+            }
+        },
+        "rack": {
+            "shortname": "rack",
+            "unit": "Celsius",
+            "desc": "RACK Instability Index",
+            "recipe": {
+                "type": "rack_index",
+                "sources": ["papt850", "t500"]
+            }
+        },
+        "ep_10_7": {
+            "shortname": "ep_10_7",
+            "unit": "dam",
+            "desc": "Thickness 1000-700 hPa",
+            "recipe": {
+                "type": "thickness",
+                "sources": ["gh700", "gh1000"]
+            }
+        },
+        "ep_10_5": {
+            "shortname": "ep_10_5",
+            "unit": "dam",
+            "desc": "Thickness 1000-500 hPa",
+            "recipe": {
+                "type": "thickness",
+                "sources": ["gh500", "gh1000"]
             }
         }
     },

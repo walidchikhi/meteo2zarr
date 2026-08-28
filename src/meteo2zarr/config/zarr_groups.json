@@ -6,13 +6,16 @@
             "match": {
                 "level_types": [
                     "surface",
-                    "height"
+                    "height",
+		    "meanSea"
                 ],
                 "exclude": [
                     "RR3h",
                     "RR6h",
                     "RR12h",
-                    "RR24h"
+                    "RR24h",
+                    "tmin",
+                    "tmax"
                 ]
             }
         },
@@ -29,6 +32,15 @@
             "match": {
                 "level_types": [
                     "pv"
+                ]
+            }
+        },
+        "daily": {
+            "description": "Diagnostics journaliers (tmin, tmax)",
+            "match": {
+                "parameters": [
+                    "tmin",
+                    "tmax"
                 ]
             }
         },
