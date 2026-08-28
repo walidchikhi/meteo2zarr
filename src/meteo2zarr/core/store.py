@@ -184,6 +184,8 @@ class MeteoZarr:
         group: Optional[str] = None,
     ) -> xr.DataArray:
         """Extract a single meteorological DataArray (supports shortnames and original FA/GRIB names)."""
+        if not var_name:
+            raise ValueError("var_name cannot be None or empty.")
         target_ds = None
         matched_var = var_name
 
@@ -402,27 +404,8 @@ class MeteoZarr:
         da_v = None
         resolved_group = group or ""
 
-        if field and overlay_vectors and not is_wind_vector:
-            auto_u, auto_v = self._find_matching_uv(field, group=group)
-            if auto_u and auto_v:
-                try:
-                    da_u = self.readfield(auto_u, timestep=timestep, group=group)
-                    da_v = self.readfield(auto_v, timestep=timestep, group=group)
-                    is_wind_vector = True
-                except Exception:
-                    pass
-
-        if is_wind_vector:
-            da_u = self.readfield(wu, timestep=timestep, group=group)
-            da_v = self.readfield(wv, timestep=timestep, group=group)
-            resolved_group = self._resolve_group_for_field(wu, group)
-            lat_k = "latitude" if "latitude" in da_u.coords else ("lat" if "lat" in da_u.coords else "y")
-            lon_k = "longitude" if "longitude" in da_u.coords else ("lon" if "lon" in da_u.coords else "x")
-            lats = da_u.coords[lat_k].values
-            lons = da_u.coords[lon_k].values
-            da_main = da_u
-            param_tag = f"wind_{wu}_{wv}"
-        else:
+        # 1. Load scalar field if requested
+        if field:
             da_scalar = self.readfield(field, timestep=timestep, group=group)
             resolved_group = self._resolve_group_for_field(field, group)
             lat_k = "latitude" if "latitude" in da_scalar.coords else ("lat" if "lat" in da_scalar.coords else "y")
@@ -431,6 +414,35 @@ class MeteoZarr:
             lons = da_scalar.coords[lon_k].values
             da_main = da_scalar
             param_tag = field
+
+        # 2. Load wind vectors if requested or auto-overlayed
+        if wu is not None and wv is not None:
+            da_u = self.readfield(wu, timestep=timestep, group=group)
+            da_v = self.readfield(wv, timestep=timestep, group=group)
+            is_wind_vector = True
+        elif field and overlay_vectors:
+            auto_u, auto_v = self._find_matching_uv(field, group=group)
+            if auto_u and auto_v:
+                try:
+                    da_u = self.readfield(auto_u, timestep=timestep, group=group)
+                    da_v = self.readfield(auto_v, timestep=timestep, group=group)
+                    is_wind_vector = True
+                except Exception:
+                    is_wind_vector = False
+            else:
+                is_wind_vector = False
+        else:
+            is_wind_vector = False
+
+        # If only wind vector was requested without scalar field:
+        if not field and is_wind_vector and da_u is not None:
+            resolved_group = self._resolve_group_for_field(wu, group) if wu else resolved_group
+            lat_k = "latitude" if "latitude" in da_u.coords else ("lat" if "lat" in da_u.coords else "y")
+            lon_k = "longitude" if "longitude" in da_u.coords else ("lon" if "lon" in da_u.coords else "x")
+            lats = da_u.coords[lat_k].values
+            lons = da_u.coords[lon_k].values
+            da_main = da_u
+            param_tag = f"wind_{wu}_{wv}" if wu and wv else "wind_vector"
 
         # Parse zoom
         zoom_extent = None
