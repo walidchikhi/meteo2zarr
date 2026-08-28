@@ -51,6 +51,8 @@ def test_web_index_page(running_server):
     html = req.read().decode("utf-8")
     assert "<title>Meteo2Zarr Visual Explorer</title>" in html
     assert "time-slider" in html
+    assert "Download PNG" in html
+    assert "Download PDF" in html
 
 
 def test_web_api_colormaps(running_server):
@@ -76,11 +78,31 @@ def test_web_api_info(running_server):
     assert vars_list[0]["unit"] == "Celsius"
 
 
+def test_web_api_what(running_server):
+    """GET /api/what should return formatted store summary."""
+    req = urllib.request.urlopen(f"{running_server}/api/what")
+    assert req.status == 200
+    data = json.loads(req.read().decode("utf-8"))
+    assert "summary" in data
+    assert "METEO2ZARR INSPECTION:" in data["summary"]
+    assert "2t" in data["summary"]
+
+
 def test_web_api_render_png(running_server):
-    """GET /api/render should return a rendered PNG image."""
-    url = f"{running_server}/api/render?field=2t&timestep=0&cmap=viridis&method=pcolormesh"
+    """GET /api/render?format=png should return a rendered PNG image."""
+    url = f"{running_server}/api/render?field=2t&timestep=0&cmap=viridis&method=pcolormesh&format=png&title=Custom+Title"
     req = urllib.request.urlopen(url)
     assert req.status == 200
     assert req.headers.get("Content-type") == "image/png"
     content = req.read()
     assert content.startswith(b"\x89PNG")
+
+
+def test_web_api_render_pdf(running_server):
+    """GET /api/render?format=pdf should return a rendered PDF document."""
+    url = f"{running_server}/api/render?field=2t&timestep=0&cmap=coolwarm&method=contourf&format=pdf"
+    req = urllib.request.urlopen(url)
+    assert req.status == 200
+    assert req.headers.get("Content-type") == "application/pdf"
+    content = req.read()
+    assert content.startswith(b"%PDF")

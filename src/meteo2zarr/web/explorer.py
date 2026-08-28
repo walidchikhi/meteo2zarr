@@ -44,41 +44,54 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     
     /* Sidebar */
     #sidebar { width: 340px; background: var(--bg-panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; }
-    .side-header { padding: 16px; border-bottom: 1px solid var(--border); }
+    .side-header { padding: 14px 16px; border-bottom: 1px solid var(--border); }
     .brand { font-size: 1.1rem; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 8px; }
     .store-name { font-size: 0.8rem; color: var(--text-muted); margin-top: 4px; word-break: break-all; }
     
-    .side-controls { padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; border-bottom: 1px solid var(--border); }
-    label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); display: block; margin-bottom: 4px; }
-    select, input[type="text"] { width: 100%; background: var(--bg-dark); color: var(--text); border: 1px solid var(--border); padding: 8px 10px; border-radius: 6px; font-size: 0.85rem; outline: none; }
+    /* Tab Buttons */
+    .tab-bar { display: flex; border-bottom: 1px solid var(--border); background: var(--bg-dark); }
+    .tab-btn { flex: 1; padding: 10px; text-align: center; font-size: 0.8rem; font-weight: 600; cursor: pointer; color: var(--text-muted); border: none; background: transparent; transition: all 0.2s; }
+    .tab-btn.active { color: var(--primary); background: var(--bg-panel); border-bottom: 2px solid var(--primary); }
+
+    .side-controls { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--border); }
+    label { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); display: block; margin-bottom: 3px; }
+    select, input[type="text"] { width: 100%; background: var(--bg-dark); color: var(--text); border: 1px solid var(--border); padding: 7px 10px; border-radius: 6px; font-size: 0.82rem; outline: none; }
     select:focus, input[type="text"]:focus { border-color: var(--primary); }
 
     .vars-container { flex: 1; overflow-y: auto; padding: 8px 12px; }
-    .var-card { padding: 8px 10px; border-radius: 6px; cursor: pointer; margin-bottom: 4px; transition: all 0.15s ease; border: 1px solid transparent; }
+    .var-card { padding: 7px 10px; border-radius: 6px; cursor: pointer; margin-bottom: 4px; transition: all 0.15s ease; border: 1px solid transparent; }
     .var-card:hover { background: var(--bg-card); }
     .var-card.active { background: #0369a1; border-color: var(--primary); }
-    .var-title { font-size: 0.85rem; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
-    .var-desc { font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; }
-    .var-badge { font-size: 0.7rem; background: var(--bg-dark); padding: 2px 6px; border-radius: 4px; border: 1px solid var(--border); }
+    .var-title { font-size: 0.82rem; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+    .var-desc { font-size: 0.72rem; color: var(--text-muted); margin-top: 2px; }
+    .var-badge { font-size: 0.68rem; background: var(--bg-dark); padding: 1px 5px; border-radius: 4px; border: 1px solid var(--border); }
     .var-card.active .var-badge { background: #0c4a6e; }
 
     /* Main Area */
     #main { flex: 1; display: flex; flex-direction: column; position: relative; background: #090d16; }
-    .top-bar { height: 50px; background: var(--bg-panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 20px; }
-    .active-info { font-size: 0.9rem; font-weight: 600; }
-    .active-info span { color: var(--primary); }
-    .options-row { display: flex; gap: 12px; align-items: center; }
+    .top-bar { height: 52px; background: var(--bg-panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 16px; gap: 12px; }
+    .title-box { display: flex; align-items: center; gap: 8px; flex: 1; max-width: 450px; }
+    .title-box input { padding: 6px 10px; font-size: 0.82rem; }
+    
+    .action-btn { background: var(--bg-card); color: var(--text); border: 1px solid var(--border); padding: 6px 12px; border-radius: 6px; font-size: 0.8rem; font-weight: 500; display: flex; align-items: center; gap: 6px; cursor: pointer; transition: all 0.15s; text-decoration: none; }
+    .action-btn:hover { background: var(--primary-hover); color: white; border-color: var(--primary); }
 
+    .view-panel { flex: 1; display: flex; flex-direction: column; overflow: hidden; position: relative; }
     .chart-container { flex: 1; display: flex; justify-content: center; align-items: center; position: relative; overflow: hidden; }
     #chart-img { max-width: 96%; max-height: 96%; object-fit: contain; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
     .spinner { display: none; position: absolute; border: 4px solid rgba(255,255,255,0.1); border-left-color: var(--primary); border-radius: 50%; width: 40px; height: 40px; animation: spin 0.8s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
 
+    /* What / Summary View */
+    #what-view { display: none; flex: 1; padding: 24px; overflow-y: auto; background: var(--bg-dark); }
+    .what-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .what-code { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 20px; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 0.85rem; line-height: 1.5; color: #38bdf8; white-space: pre-wrap; word-break: break-word; }
+
     /* Time Slider Bar */
-    .timeline-bar { height: 74px; background: var(--bg-panel); border-top: 1px solid var(--border); display: flex; align-items: center; padding: 0 24px; gap: 16px; }
-    .player-btn { background: var(--bg-card); color: var(--text); border: 1px solid var(--border); width: 36px; height: 36px; border-radius: 6px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 1rem; transition: background 0.15s; }
+    .timeline-bar { height: 70px; background: var(--bg-panel); border-top: 1px solid var(--border); display: flex; align-items: center; padding: 0 20px; gap: 14px; }
+    .player-btn { background: var(--bg-card); color: var(--text); border: 1px solid var(--border); width: 34px; height: 34px; border-radius: 6px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 0.95rem; transition: background 0.15s; }
     .player-btn:hover { background: var(--primary-hover); color: white; border-color: var(--primary); }
-    .slider-wrap { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+    .slider-wrap { flex: 1; display: flex; flex-direction: column; gap: 4px; }
     .slider-labels { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-muted); }
     input[type="range"] { width: 100%; accent-color: var(--primary); cursor: pointer; }
   </style>
@@ -92,66 +105,93 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       <div class="store-name" id="store-title">Loading store...</div>
     </div>
 
-    <div class="side-controls">
-      <div>
-        <label>Zarr Group</label>
-        <select id="group-select" onchange="onGroupChange()"></select>
-      </div>
-
-      <div>
-        <label>Colormap Palette</label>
-        <select id="cmap-select" onchange="renderCurrentField()"></select>
-      </div>
-
-      <div>
-        <label>Plot Method</label>
-        <select id="method-select" onchange="renderCurrentField()">
-          <option value="pcolormesh">pcolormesh (Default)</option>
-          <option value="contourf">contourf (Filled Contours)</option>
-          <option value="contour">contour (Line Contours)</option>
-        </select>
-      </div>
-
-      <div>
-        <label>Search Variable</label>
-        <input type="text" id="var-search" placeholder="Filter variables..." oninput="filterVariables()">
-      </div>
+    <!-- Navigation Tabs -->
+    <div class="tab-bar">
+      <button class="tab-btn active" id="tab-map-btn" onclick="switchTab('map')">🗺️ Map Viewer</button>
+      <button class="tab-btn" id="tab-what-btn" onclick="switchTab('what')">📋 Store Summary (what)</button>
     </div>
 
-    <div class="vars-container" id="vars-list"></div>
+    <!-- Controls (for Map View) -->
+    <div id="map-controls">
+      <div class="side-controls">
+        <div>
+          <label>Zarr Group</label>
+          <select id="group-select" onchange="onGroupChange()"></select>
+        </div>
+
+        <div>
+          <label>Colormap Palette</label>
+          <select id="cmap-select" onchange="renderCurrentField()"></select>
+        </div>
+
+        <div>
+          <label>Plot Method</label>
+          <select id="method-select" onchange="renderCurrentField()">
+            <option value="pcolormesh">pcolormesh (Default)</option>
+            <option value="contourf">contourf (Filled Contours)</option>
+            <option value="contour">contour (Line Contours)</option>
+          </select>
+        </div>
+
+        <div>
+          <label>Search Variable</label>
+          <input type="text" id="var-search" placeholder="Filter variables..." oninput="filterVariables()">
+        </div>
+      </div>
+
+      <div class="vars-container" id="vars-list"></div>
+    </div>
   </div>
 
   <!-- Main View -->
   <div id="main">
+    
+    <!-- Top Action Bar -->
     <div class="top-bar">
-      <div class="active-info">
-        Selected: <span id="active-var-name">-</span>
-        <span id="active-var-meta" style="color:var(--text-muted); font-size:0.8rem; margin-left: 8px;"></span>
+      <div class="title-box">
+        <label style="margin:0; white-space:nowrap;">Title:</label>
+        <input type="text" id="custom-title" placeholder="Auto structured title" onchange="renderCurrentField()" onkeydown="if(event.key==='Enter') renderCurrentField()">
       </div>
-      <div class="options-row">
+
+      <div style="display: flex; gap: 8px; align-items: center;">
+        <button class="action-btn" onclick="downloadExport('png')">💾 Download PNG</button>
+        <button class="action-btn" onclick="downloadExport('pdf')">📄 Download PDF</button>
         <button class="player-btn" title="Refresh" onclick="renderCurrentField()">🔄</button>
       </div>
     </div>
 
-    <div class="chart-container">
-      <div class="spinner" id="loading-spinner"></div>
-      <img id="chart-img" alt="Map visualization">
-    </div>
+    <!-- Map View Panel -->
+    <div class="view-panel" id="map-view">
+      <div class="chart-container">
+        <div class="spinner" id="loading-spinner"></div>
+        <img id="chart-img" alt="Map visualization">
+      </div>
 
-    <!-- Timeline Controls -->
-    <div class="timeline-bar">
-      <button class="player-btn" id="btn-prev" onclick="stepTime(-1)" title="Previous timestep">⏮</button>
-      <button class="player-btn" id="btn-play" onclick="togglePlay()" title="Play / Pause animation">▶</button>
-      <button class="player-btn" id="btn-next" onclick="stepTime(1)" title="Next timestep">⏭</button>
+      <!-- Timeline Controls -->
+      <div class="timeline-bar">
+        <button class="player-btn" id="btn-prev" onclick="stepTime(-1)" title="Previous timestep">⏮</button>
+        <button class="player-btn" id="btn-play" onclick="togglePlay()" title="Play / Pause animation">▶</button>
+        <button class="player-btn" id="btn-next" onclick="stepTime(1)" title="Next timestep">⏭</button>
 
-      <div class="slider-wrap">
-        <div class="slider-labels">
-          <span>Lead Time: <strong id="step-label" style="color:var(--primary);">+00h</strong></span>
-          <span id="time-val-label">-</span>
+        <div class="slider-wrap">
+          <div class="slider-labels">
+            <span>Lead Time: <strong id="step-label" style="color:var(--primary);">+00h</strong></span>
+            <span id="time-val-label">-</span>
+          </div>
+          <input type="range" id="time-slider" min="0" max="0" value="0" oninput="onTimeSliderChange()">
         </div>
-        <input type="range" id="time-slider" min="0" max="0" value="0" oninput="onTimeSliderChange()">
       </div>
     </div>
+
+    <!-- What Summary Panel -->
+    <div id="what-view">
+      <div class="what-header">
+        <h2 style="font-size:1.1rem; color:var(--primary);">📋 Complete Store Inspection (`what`)</h2>
+        <button class="action-btn" onclick="copyWhatText()">📋 Copy Summary</button>
+      </div>
+      <pre class="what-code" id="what-content">Loading store summary...</pre>
+    </div>
+
   </div>
 
   <script>
@@ -161,6 +201,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     let currentTimestep = 0;
     let isPlaying = false;
     let playTimer = null;
+    let currentTab = 'map';
+    let whatSummaryText = '';
 
     async function init() {
       try {
@@ -200,11 +242,41 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       }
     }
 
+    function switchTab(tab) {
+      currentTab = tab;
+      document.getElementById('tab-map-btn').classList.toggle('active', tab === 'map');
+      document.getElementById('tab-what-btn').classList.toggle('active', tab === 'what');
+
+      document.getElementById('map-view').style.display = (tab === 'map') ? 'flex' : 'none';
+      document.getElementById('map-controls').style.display = (tab === 'map') ? 'block' : 'none';
+      document.getElementById('what-view').style.display = (tab === 'what') ? 'block' : 'none';
+
+      if (tab === 'what' && !whatSummaryText) {
+        loadWhatSummary();
+      }
+    }
+
+    async function loadWhatSummary() {
+      try {
+        const res = await fetch('/api/what').then(r => r.json());
+        whatSummaryText = res.summary || '';
+        document.getElementById('what-content').textContent = whatSummaryText;
+      } catch (err) {
+        document.getElementById('what-content').textContent = 'Error loading store summary.';
+      }
+    }
+
+    function copyWhatText() {
+      if (whatSummaryText) {
+        navigator.clipboard.writeText(whatSummaryText);
+        alert('Summary copied to clipboard!');
+      }
+    }
+
     function onGroupChange() {
       selectedGroup = document.getElementById('group-select').value;
       const gData = storeInfo.groups[selectedGroup];
       
-      // Update time slider
       const slider = document.getElementById('time-slider');
       const maxSteps = Math.max(0, (gData.timesteps ? gData.timesteps.length - 1 : 0));
       slider.max = maxSteps;
@@ -249,32 +321,28 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       document.querySelectorAll('.var-card').forEach(c => {
         c.classList.toggle('active', c.querySelector('.var-title span').textContent === fName);
       });
-
-      const gData = storeInfo.groups[selectedGroup];
-      const vInfo = gData.variables.find(v => v.name === fName);
-      
-      document.getElementById('active-var-name').textContent = fName;
-      let metaStr = '';
-      if (vInfo) {
-        if (vInfo.unit) metaStr += `[${vInfo.unit}] `;
-        if (vInfo.height_above_ground) metaStr += `• Height: ${vInfo.height_above_ground}m `;
-        if (vInfo.description) metaStr += `• ${vInfo.description}`;
-      }
-      document.getElementById('active-var-meta').textContent = metaStr;
-
       renderCurrentField();
     }
 
-    function renderCurrentField() {
-      if (!selectedGroup || !selectedField) return;
-
+    function getRenderUrl(format = 'png') {
+      if (!selectedGroup || !selectedField) return '';
       const cmap = document.getElementById('cmap-select').value;
       const method = document.getElementById('method-select').value;
+      const title = document.getElementById('custom-title').value.trim();
+
+      let url = `/api/render?group=${encodeURIComponent(selectedGroup)}&field=${encodeURIComponent(selectedField)}&timestep=${currentTimestep}&cmap=${encodeURIComponent(cmap)}&method=${encodeURIComponent(method)}&format=${format}`;
+      if (title) url += `&title=${encodeURIComponent(title)}`;
+      return url;
+    }
+
+    function renderCurrentField() {
+      if (currentTab !== 'map' || !selectedGroup || !selectedField) return;
+
       const spinner = document.getElementById('loading-spinner');
       const img = document.getElementById('chart-img');
 
       spinner.style.display = 'block';
-      const url = `/api/render?group=${encodeURIComponent(selectedGroup)}&field=${encodeURIComponent(selectedField)}&timestep=${currentTimestep}&cmap=${encodeURIComponent(cmap)}&method=${encodeURIComponent(method)}&t=${Date.now()}`;
+      const url = getRenderUrl('png') + `&t=${Date.now()}`;
 
       const tempImg = new Image();
       tempImg.onload = () => {
@@ -285,6 +353,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         spinner.style.display = 'none';
       };
       tempImg.src = url;
+    }
+
+    function downloadExport(format) {
+      const url = getRenderUrl(format);
+      if (url) {
+        window.open(url, '_blank');
+      }
     }
 
     function onTimeSliderChange() {
@@ -358,9 +433,20 @@ class ZarrExplorerHandler(BaseHTTPRequestHandler):
                 "inferno", "magma", "cividis", "Blues", "Reds", "YlOrRd", "PuBuGn",
                 "jet", "terrain", "ocean", "seismic", "BrBG", "twilight"
             ] + [c for c in plt.colormaps() if not c.endswith("_r") and c not in ["Spectral", "RdYlBu"]])
-            # Deduplicate and sort
             unique_cmaps = sorted(list(set(cmaps)))
             self._send_json({"colormaps": unique_cmaps})
+            return
+
+        if path == "/api/what":
+            if not self.store:
+                self._send_json({"error": "Store not loaded"}, status=500)
+                return
+
+            summary_text = self.store.what(stdout=False)
+            self._send_json({
+                "store_name": self.store.path.name,
+                "summary": summary_text,
+            })
             return
 
         if path == "/api/info":
@@ -403,6 +489,11 @@ class ZarrExplorerHandler(BaseHTTPRequestHandler):
             timestep_str = params.get("timestep", ["0"])[0]
             cmap = params.get("cmap", ["Spectral_r"])[0]
             method = params.get("method", ["pcolormesh"])[0]
+            title = params.get("title", [None])[0]
+            fmt = params.get("format", ["png"])[0].lower()
+
+            if fmt not in ("png", "pdf"):
+                fmt = "png"
 
             try:
                 timestep = int(timestep_str)
@@ -421,19 +512,26 @@ class ZarrExplorerHandler(BaseHTTPRequestHandler):
                     timestep=timestep,
                     colormap=cmap,
                     plot_method=method,
+                    title=title,
                     savefig=buf,
+                    format=fmt,
                     figsize=(11, 8),
                     dpi=130,
                 )
                 plt.close(fig)
                 buf.seek(0)
-                png_data = buf.getvalue()
+                data_bytes = buf.getvalue()
+
+                content_type = "application/pdf" if fmt == "pdf" else "image/png"
+                filename = f"{field}_{group or 'store'}_step{timestep}.{fmt}"
 
                 self.send_response(200)
-                self.send_header("Content-type", "image/png")
-                self.send_header("Content-Length", str(len(png_data)))
+                self.send_header("Content-type", content_type)
+                self.send_header("Content-Length", str(len(data_bytes)))
+                if fmt == "pdf":
+                    self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
                 self.end_headers()
-                self.wfile.write(png_data)
+                self.wfile.write(data_bytes)
                 return
             except Exception as e:
                 logger.exception("Render failed: %s", e)

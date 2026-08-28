@@ -361,6 +361,8 @@ class MeteoZarr:
         use_cartopy: bool = True,
         figsize: tuple = (11, 8),
         dpi: int = 150,
+        format: str = "png",
+        **kwargs: Any,
     ) -> Any:
         """Fast and rich cartographic plotter."""
         import matplotlib.pyplot as plt
@@ -526,7 +528,8 @@ class MeteoZarr:
         # Handle savefig (custom filename, in-memory buffer, vs default automatic naming)
         if savefig:
             if hasattr(savefig, "write"):
-                plt.savefig(savefig, format="png", dpi=dpi, bbox_inches="tight")
+                fmt = format or kwargs.get("format", "png")
+                plt.savefig(savefig, format=fmt, dpi=dpi, bbox_inches="tight")
             else:
                 if savefig is True:
                     out_name = self.generate_default_filename(param_tag, resolved_group, da_main, timestep=timestep)
