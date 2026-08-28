@@ -28,6 +28,10 @@ class ConfigLoader:
             self.base_dir / "zarr_groups.json",
             {"groups": {}},
         )
+        self.model_levels: Dict[str, Any] = self._load(
+            self.base_dir / "model_levels.json",
+            {"heights": {}},
+        )
 
         logger.debug(
             "Loaded configs | FA fields: %d | GRIB fields: %d | Groups: %d",

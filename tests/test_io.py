@@ -76,3 +76,50 @@ def test_convert_single_fa_file(tmp_path):
     zarr_out = tmp_path / "arome_2026081900"
     assert zarr_out.exists()
     assert (zarr_out / "surface.zarr").exists()
+
+
+def test_convert_curvilinear_2d_grid_file(tmp_path):
+    """NWPConverter should support 2D curvilinear (e.g. Lambert) grids."""
+    from datetime import datetime
+    from meteo2zarr.core.converter import NWPConverter
+    
+    arome_90lev = Path("/home/chikhi/tmp/AROME/AROME_90lev/ICMSHAL03+0020")
+    if not arome_90lev.exists():
+        pytest.skip("AROME 90lev test file not available")
+        
+    conv = NWPConverter(output_dir=tmp_path, dask_workers=2, chunk_time=1)
+    ok = conv.convert(
+        input_target=arome_90lev,
+        model="arome_lambert",
+        run_date=datetime(2026, 8, 19, 0),
+        fmt="fa",
+        dry_run=True,
+    )
+    assert ok is True
+
+
+def test_fa_meta_resolver_model_level_fallback():
+    """Fallback resolution should strip level prefix (e.g. S022) and keep only parameter name."""
+    from meteo2zarr.config import ConfigLoader
+    from meteo2zarr.io.fa import FAMetaResolver
+
+    cfg = ConfigLoader()
+    resolver = FAMetaResolver(cfg)
+
+    meta1 = resolver.resolve("S022PRESS.DEPART")
+    assert meta1 is not None
+    assert meta1["shortname"] == "press_depart"
+    assert meta1["level_type"] == "model_level"
+    assert meta1["level_value"] == 22
+
+    meta2 = resolver.resolve("S030VERTIC.DIVER")
+    assert meta2 is not None
+    assert meta2["shortname"] == "vertic_diver"
+    assert meta2["level_type"] == "model_level"
+    assert meta2["level_value"] == 30
+
+    meta3 = resolver.resolve("S041RAYT SOL CL")
+    assert meta3 is not None
+    assert meta3["shortname"] == "rayt_sol_cl"
+    assert meta3["level_type"] == "model_level"
+    assert meta3["level_value"] == 41

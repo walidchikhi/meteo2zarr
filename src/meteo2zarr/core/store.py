@@ -183,27 +183,55 @@ class MeteoZarr:
         timestep: Optional[Union[int, str]] = None,
         group: Optional[str] = None,
     ) -> xr.DataArray:
-        """Extract a single meteorological DataArray."""
+        """Extract a single meteorological DataArray (supports shortnames and original FA/GRIB names)."""
         target_ds = None
+        matched_var = var_name
 
-        if group:
-            if group in self.groups and var_name in self.groups[group]:
-                target_ds = self.groups[group]
-        else:
-            for gname, gds in self.groups.items():
-                if var_name in gds:
-                    target_ds = gds
+        groups_to_search = [self.groups[group]] if (group and group in self.groups) else list(self.groups.values())
+
+        # 1. Exact match
+        for gds in groups_to_search:
+            if var_name in gds:
+                target_ds = gds
+                matched_var = var_name
+                break
+
+        # 2. Case-insensitive match
+        if target_ds is None:
+            v_low = var_name.lower()
+            for gds in groups_to_search:
+                for k in gds.data_vars:
+                    if k.lower() == v_low:
+                        target_ds = gds
+                        matched_var = k
+                        break
+                if target_ds is not None:
+                    break
+
+        # 3. Match against original fa_name or shortname attribute
+        if target_ds is None:
+            v_clean = var_name.upper().replace(".", "_")
+            for gds in groups_to_search:
+                for k, da_v in gds.data_vars.items():
+                    fa_n = str(da_v.attrs.get("fa_name", "")).upper().replace(".", "_")
+                    s_n = str(da_v.attrs.get("shortname", "")).upper().replace(".", "_")
+                    if fa_n == v_clean or s_n == v_clean or k.upper() == v_clean:
+                        target_ds = gds
+                        matched_var = k
+                        break
+                if target_ds is not None:
                     break
 
         if target_ds is None:
             raise KeyError(f"Field '{var_name}' not found in any group.")
 
-        da = target_ds[var_name]
+        da = target_ds[matched_var]
 
         time_dim = "time" if "time" in da.dims else ("valid_time" if "valid_time" in da.dims else None)
-        if timestep is not None and time_dim and da.sizes.get(time_dim, 0) > 1:
+        if timestep is not None and time_dim and time_dim in da.dims:
             if isinstance(timestep, int):
-                da = da.isel({time_dim: timestep})
+                idx = min(timestep, da.sizes[time_dim] - 1)
+                da = da.isel({time_dim: idx})
             else:
                 da = da.sel({time_dim: timestep})
 
@@ -213,9 +241,13 @@ class MeteoZarr:
         """Find the group name containing a given variable."""
         if group and group in self.groups:
             return group
+        v_clean = var_name.upper().replace(".", "_")
         for gname, gds in self.groups.items():
-            if var_name in gds:
+            if var_name in gds or var_name.lower() in gds:
                 return gname
+            for k, da_v in gds.data_vars.items():
+                if str(da_v.attrs.get("fa_name", "")).upper().replace(".", "_") == v_clean:
+                    return gname
         return ""
 
     def qc(
@@ -347,8 +379,8 @@ class MeteoZarr:
             da_u = self.readfield(wu, timestep=timestep, group=group)
             da_v = self.readfield(wv, timestep=timestep, group=group)
             resolved_group = self._resolve_group_for_field(wu, group)
-            lat_k = "latitude" if "latitude" in da_u.coords else "lat"
-            lon_k = "longitude" if "longitude" in da_u.coords else "lon"
+            lat_k = "latitude" if "latitude" in da_u.coords else ("lat" if "lat" in da_u.coords else "y")
+            lon_k = "longitude" if "longitude" in da_u.coords else ("lon" if "lon" in da_u.coords else "x")
             lats = da_u.coords[lat_k].values
             lons = da_u.coords[lon_k].values
             da_main = da_u
@@ -356,8 +388,8 @@ class MeteoZarr:
         else:
             da_scalar = self.readfield(field, timestep=timestep, group=group)
             resolved_group = self._resolve_group_for_field(field, group)
-            lat_k = "latitude" if "latitude" in da_scalar.coords else "lat"
-            lon_k = "longitude" if "longitude" in da_scalar.coords else "lon"
+            lat_k = "latitude" if "latitude" in da_scalar.coords else ("lat" if "lat" in da_scalar.coords else "y")
+            lon_k = "longitude" if "longitude" in da_scalar.coords else ("lon" if "lon" in da_scalar.coords else "x")
             lats = da_scalar.coords[lat_k].values
             lons = da_scalar.coords[lon_k].values
             da_main = da_scalar
@@ -433,7 +465,9 @@ class MeteoZarr:
 
         # 1. Scalar Plot
         if da_scalar is not None:
-            data = da_scalar.values
+            data = np.squeeze(da_scalar.values)
+            while data.ndim > 2:
+                data = data[0]
             kw = {"cmap": colormap, "vmin": vmin, "vmax": vmax}
             if norm:
                 kw["norm"] = norm
@@ -454,8 +488,12 @@ class MeteoZarr:
 
         # 2. Wind Vector Plot
         if is_wind_vector:
-            u_val = da_u.values
-            v_val = da_v.values
+            u_val = np.squeeze(da_u.values)
+            v_val = np.squeeze(da_v.values)
+            while u_val.ndim > 2:
+                u_val = u_val[0]
+            while v_val.ndim > 2:
+                v_val = v_val[0]
             speed = np.sqrt(u_val**2 + v_val**2)
 
             step = max(1, vectors_subsampling)

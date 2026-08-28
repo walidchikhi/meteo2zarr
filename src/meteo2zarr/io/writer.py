@@ -124,11 +124,22 @@ class ZarrWriter:
         if tmp_path.exists():
             shutil.rmtree(tmp_path)
 
-        ny = ds.sizes.get("latitude", 256)
-        nx = ds.sizes.get("longitude", 256)
+        ny = ds.sizes.get("latitude", ds.sizes.get("y", 256))
+        nx = ds.sizes.get("longitude", ds.sizes.get("x", 256))
         nt = ds.sizes.get("time", 1)
 
-        ds = ds.chunk({"time": nt, "latitude": min(256, ny), "longitude": min(256, nx)})
+        spatial_chunks = {"time": nt}
+        if "latitude" in ds.dims:
+            spatial_chunks["latitude"] = min(256, ny)
+        elif "y" in ds.dims:
+            spatial_chunks["y"] = min(256, ny)
+
+        if "longitude" in ds.dims:
+            spatial_chunks["longitude"] = min(256, nx)
+        elif "x" in ds.dims:
+            spatial_chunks["x"] = min(256, nx)
+
+        ds = ds.chunk(spatial_chunks)
 
         enc = {}
         for v in ds.data_vars:

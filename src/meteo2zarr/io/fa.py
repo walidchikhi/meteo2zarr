@@ -30,6 +30,7 @@ class FAMetaResolver:
         self.fields = cfg.fa_defs.get("fields", {})
         self.levels = cfg.fa_defs.get("levels", {})
         self.skip_fields = set(cfg.fa_defs.get("skip_fields", []))
+        self.model_levels = cfg.model_levels.get("heights", {})
         self.cfg = cfg
 
     def resolve(self, fa_id: str) -> Optional[Dict[str, Any]]:
@@ -48,13 +49,27 @@ class FAMetaResolver:
             if norm.endswith(nfs) or nfs == norm:
                 return self._build(meta, level_type, level_val)
 
+        # Fallback when not found in fa_definitions.json:
+        # Strip the level prefix (e.g. S022, P0850) and keep only the parameter name
+        param_name = suffix.strip(" ._")
+        if param_name:
+            clean_shortname = re.sub(r"[ .]+", "_", param_name).lower()
+        else:
+            clean_shortname = re.sub(r"[ .]+", "_", fa_id).lower()
+
+        height_m = None
+        if level_type == "model_level":
+            lvl_key = str(int(level_val))
+            if lvl_key in self.model_levels:
+                height_m = float(self.model_levels[lvl_key])
         return {
-            "shortname": fa_id.lower().replace(".", "_"),
+            "shortname": clean_shortname,
             "unit": "unknown",
             "formula": "None",
-            "description": f"Field {fa_id}",
+            "description": f"Field {param_name or fa_id}",
             "level_type": level_type,
             "level_value": level_val,
+            "height_m": height_m,
         }
 
     def _parse_level(self, fa_id: str) -> Tuple[str, float, str]:
@@ -75,6 +90,11 @@ class FAMetaResolver:
         return "unknown", 0.0, fa_id
 
     def _build(self, meta: dict, level_type: str, level_val: float) -> dict:
+        height_m = None
+        if level_type == "model_level":
+            lvl_key = str(int(level_val))
+            if lvl_key in self.model_levels:
+                height_m = float(self.model_levels[lvl_key])
         return {
             "shortname": meta["shortname"],
             "unit": meta.get("unit", "unknown"),
@@ -82,6 +102,7 @@ class FAMetaResolver:
             "description": meta.get("desc", meta["shortname"]),
             "level_type": level_type,
             "level_value": level_val,
+            "height_m": height_m,
         }
 
 
@@ -128,9 +149,40 @@ class FAReader(BaseNWPReader):
                 except Exception:
                     pass
 
-            lons, lats = sample.geometry.get_lonlat_grid()
-            lat_1d = lats[:, 0] if not np.all(lats[:, 0] == lats[0, 0]) else lats[0, :]
-            lon_1d = lons[0, :] if not np.all(lons[0, :] == lons[0, 0]) else lons[:, 0]
+            # Filter out the extension zone (E) to keep only the physical domain (C + I)
+            has_ci = hasattr(sample.geometry, "dimensions") and "X_CIzone" in getattr(sample.geometry, "dimensions", {})
+            subzone = "CI" if has_ci else None
+
+            lons, lats = sample.geometry.get_lonlat_grid(subzone=subzone)
+
+            # Determine whether the grid is a regular 1D lon/lat or a curvilinear/projected 2D grid
+            if lats.ndim == 2 and lons.ndim == 2:
+                is_regular_lonlat = (
+                    np.allclose(lats[:, 0:1], lats, atol=1e-5) and 
+                    np.allclose(lons[0:1, :], lons, atol=1e-5)
+                )
+            else:
+                is_regular_lonlat = True
+
+            if is_regular_lonlat:
+                lat_coord = lats[:, 0] if lats.ndim == 2 else lats
+                lon_coord = lons[0, :] if lons.ndim == 2 else lons
+                spatial_dims = ["latitude", "longitude"]
+                base_coords = {
+                    "time": [validity_dt],
+                    "latitude": lat_coord,
+                    "longitude": lon_coord,
+                }
+            else:
+                ny, nx = lats.shape
+                spatial_dims = ["y", "x"]
+                base_coords = {
+                    "time": [validity_dt],
+                    "y": np.arange(ny),
+                    "x": np.arange(nx),
+                    "latitude": (["y", "x"], lats),
+                    "longitude": (["y", "x"], lons),
+                }
 
             data_vars: Dict[str, xr.DataArray] = {}
 
@@ -140,29 +192,39 @@ class FAReader(BaseNWPReader):
                     continue
 
                 field = res.readfield(f_id)
-                data = field.getdata().astype(np.float32)
+                if getattr(field, "spectral", False):
+                    field.sp2gp()
+                data = field.getdata(subzone=subzone).astype(np.float32)
 
                 var_key = meta["shortname"]
-                if meta["level_type"] in ("isobaric", "height", "pv"):
-                    if meta["level_value"] != 0 or meta["level_type"] == "isobaric":
-                        var_key = f"{meta['shortname']}{int(meta['level_value'])}"
+                if meta["level_type"] in ("isobaric", "height", "pv", "model_level", "hybrid"):
+                    if meta["level_value"] != 0 or meta["level_type"] in ("isobaric", "model_level", "hybrid"):
+                        if meta["level_type"] == "model_level":
+                            var_key = f"{meta['shortname']}_s{int(meta['level_value']):03d}"
+                        else:
+                            var_key = f"{meta['shortname']}{int(meta['level_value'])}"
 
                 arr = da.from_array(data[np.newaxis, ...], chunks=(1, -1, -1))
                 da_ = xr.DataArray(
                     arr,
-                    coords={"time": [validity_dt], "latitude": lat_1d, "longitude": lon_1d},
-                    dims=["time", "latitude", "longitude"],
+                    coords=base_coords,
+                    dims=["time"] + spatial_dims,
                     name=var_key,
                 )
                 da_ = apply_unit_formula(da_, meta["formula"])
-                da_.attrs.update({
+                attrs = {
                     "units": meta["unit"],
                     "long_name": meta["description"],
                     "fa_name": f_id,
                     "level_type": meta["level_type"],
                     "level_value": meta["level_value"],
                     "shortname": meta["shortname"],
-                })
+                }
+                if meta.get("height_m") is not None:
+                    attrs["height_above_ground"] = meta["height_m"]
+                    attrs["height_units"] = "m"
+
+                da_.attrs.update(attrs)
 
                 data_vars[var_key] = da_
 

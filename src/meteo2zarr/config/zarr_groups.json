@@ -7,7 +7,7 @@
                 "level_types": [
                     "surface",
                     "height",
-		    "meanSea"
+                    "meanSea"
                 ],
                 "exclude": [
                     "RR3h",
@@ -73,6 +73,14 @@
             "match": {
                 "parameters": [
                     "RR24h"
+                ]
+            }
+        },
+        "model_levels": {
+            "description": "Champs sur niveaux du modèle (model_level / S*)",
+            "match": {
+                "level_types": [
+                    "model_level"
                 ]
             }
         }
