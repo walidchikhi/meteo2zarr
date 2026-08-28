@@ -523,21 +523,24 @@ class MeteoZarr:
         ax.set_title(final_title, fontsize=11, pad=10)
         plt.tight_layout()
 
-        # Handle savefig (custom filename vs default automatic naming)
+        # Handle savefig (custom filename, in-memory buffer, vs default automatic naming)
         if savefig:
-            if savefig is True:
-                out_name = self.generate_default_filename(param_tag, resolved_group, da_main, timestep=timestep)
-                out_file = Path(os.getcwd()) / out_name
+            if hasattr(savefig, "write"):
+                plt.savefig(savefig, format="png", dpi=dpi, bbox_inches="tight")
             else:
-                out_file = Path(savefig)
-                if out_file.is_dir():
+                if savefig is True:
                     out_name = self.generate_default_filename(param_tag, resolved_group, da_main, timestep=timestep)
-                    out_file = out_file / out_name
+                    out_file = Path(os.getcwd()) / out_name
+                else:
+                    out_file = Path(savefig)
+                    if out_file.is_dir():
+                        out_name = self.generate_default_filename(param_tag, resolved_group, da_main, timestep=timestep)
+                        out_file = out_file / out_name
 
-            out_file.parent.mkdir(parents=True, exist_ok=True)
-            plt.savefig(str(out_file), dpi=dpi, bbox_inches="tight")
-            print(f"[OK] Figure saved to: {out_file}")
-            plt.close(fig)
+                out_file.parent.mkdir(parents=True, exist_ok=True)
+                plt.savefig(str(out_file), dpi=dpi, bbox_inches="tight")
+                print(f"[OK] Figure saved to: {out_file}")
+                plt.close(fig)
         else:
             plt.show()
 

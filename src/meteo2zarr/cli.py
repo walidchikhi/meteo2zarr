@@ -89,6 +89,13 @@ def main() -> None:
     merge_parser.add_argument("--pyramid-min-size", type=int, default=64, dest="pyramid_min_size", help="Minimum tile size at the coarsest pyramid level (default: 64).")
     merge_parser.add_argument("--write-threads", type=int, default=4, dest="write_threads", help="Number of threads for writing.")
 
+    # 6. Explore / Serve subcommand
+    explore_parser = subparsers.add_parser("explore", aliases=["serve"], help="Launch interactive visual web explorer for Zarr store on ip:port")
+    explore_parser.add_argument("store", help="Path to Zarr store or run directory to explore.")
+    explore_parser.add_argument("--host", default="0.0.0.0", help="Host IP address to bind (default: 0.0.0.0 for remote access).")
+    explore_parser.add_argument("--port", "-p", type=int, default=8080, help="Port number (default: 8080).")
+    explore_parser.add_argument("--open-browser", action="store_true", help="Open default web browser automatically.")
+
     # 4. QC subcommand
     qc_parser = subparsers.add_parser("qc", help="Run Quality Control checks on an existing Zarr store")
     qc_parser.add_argument("store", help="Path to the Zarr store or run directory to check.")
@@ -156,6 +163,15 @@ def main() -> None:
             dim=args.dim,
         )
         sys.exit(0 if ok else 1)
+
+    elif args.command in ("explore", "serve"):
+        from meteo2zarr.web.explorer import launch_explorer
+        launch_explorer(
+            store_path=args.store,
+            host=args.host,
+            port=args.port,
+            open_browser=args.open_browser,
+        )
 
     elif args.command == "qc":
         store = open_store(args.store)
