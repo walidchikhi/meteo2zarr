@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "meteo2zarr"
-version = "1.0.3"
+dynamic = ["version"]
 description = "High-performance NWP to Zarr conversion and cartographic visualization engine"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -62,3 +62,7 @@ python_files = ["test_*.py"]
 Homepage = "https://walidchikhi.github.io"
 Repository = "https://github.com/walidchikhi/meteo2zarr"
 Documentation = "https://meteo2zarr.readthedocs.io"
+
+[tool.hatch.version]
+path = "VERSION"
+pattern = "(?P<version>.+)"

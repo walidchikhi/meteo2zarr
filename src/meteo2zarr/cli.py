@@ -6,6 +6,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from meteo2zarr import __version__
 from meteo2zarr.core.converter import NWPConverter
 from meteo2zarr.core.store import open as open_store
 
@@ -22,12 +23,18 @@ def main() -> None:
         prog="meteo2zarr",
         description="Convert and analyze Numerical Weather Prediction (NWP) Zarr stores.",
     )
+    parser.add_argument(
+        "-V", "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+        help="Show program's version number and exit.",
+    )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     # 1. Convert subcommand
     conv_parser = subparsers.add_parser("convert", help="Convert model run to Zarr")
     conv_parser.add_argument("--model", required=True, help="Model name (e.g. arome, aladin, arpege, gfs)")
-    conv_parser.add_argument("--run", required=True, help="Run timestamp in YYYYMMDDHH format")
+    conv_parser.add_argument("--run", required=True,default=datetime.strftime(datetime.now(), "%Y%m%d%H"), help="Run timestamp in YYYYMMDDHH format")
     conv_parser.add_argument("--input", required=True, help="Directory containing raw model output files")
     conv_parser.add_argument("--output", default="./zarr", help="Output directory for Zarr stores")
     conv_parser.add_argument("--config", default=None, help="Custom configuration directory")

@@ -43,13 +43,13 @@ def test_arome_real_fa_conversion_and_math_zero_diff(tmp_path):
 
     # 1. Test Temperature T2m at timestep 3 (FA CLSTEMPERATURE [K] - 273.15 == Zarr T2 [C])
     print(">>> [2/4] Testing Temperature T2m Mathematical Identity (FA vs Zarr)...")
-    zarr_t2 = store.readfield("t2", timestep=3, group="surface").values
+    zarr_2t = store.readfield("2t", timestep=3, group="surface").values
     f3 = epygram.formats.resource(str(AROME_DATA / "FULLPOS_2026081900_0003"), "r")
     fa_t2_k = f3.readfield("CLSTEMPERATURE").data.astype(np.float32)
     fa_t2_c = fa_t2_k - np.float32(273.15)
-    diff_t2 = np.max(np.abs(zarr_t2 - fa_t2_c))
-    print(f"    [OK] T2m Absolute Max Difference = {diff_t2:.10f}")
-    assert diff_t2 == 0.0, f"Non-zero diff in T2m: {diff_t2}"
+    diff_2t = np.max(np.abs(zarr_2t - fa_t2_c))
+    print(f"    [OK] T2m Absolute Max Difference = {diff_2t:.10f}")
+    assert diff_2t == 0.0, f"Non-zero diff in T2m: {diff_2t}"
 
     # 2. Test 3h Decumulated Precipitation at step 3h: FA(t=3) - FA(t=0)
     print(">>> [3/4] Testing 3h Precipitation Decumulation Formula [RR(t=3) - RR(t=0)]...")
@@ -93,13 +93,13 @@ def test_aladin_real_fa_conversion_and_math_zero_diff(tmp_path):
 
     # 1. Test T2 at step 6
     print(">>> [2/4] Testing ALADIN T2m Identity (FA vs Zarr)...")
-    zarr_t2 = store.readfield("t2", timestep=6, group="surface").values
+    zarr_2t = store.readfield("2t", timestep=6, group="surface").values
     f6 = epygram.formats.resource(str(ALADIN_DATA / "FULLPOS_2026081900_0006"), "r")
     fa_t2_k = f6.readfield("CLSTEMPERATURE").data.astype(np.float32)
     fa_t2_c = fa_t2_k - np.float32(273.15)
-    diff_t2 = np.max(np.abs(zarr_t2 - fa_t2_c))
-    print(f"    [OK] ALADIN T2m Absolute Max Difference = {diff_t2:.10f}")
-    assert diff_t2 == 0.0, f"Non-zero diff in ALADIN T2: {diff_t2}"
+    diff_2t = np.max(np.abs(zarr_2t - fa_t2_c))
+    print(f"    [OK] ALADIN T2m Absolute Max Difference = {diff_2t:.10f}")
+    assert diff_2t == 0.0, f"Non-zero diff in ALADIN T2: {diff_2t}"
 
     # 2. Test Convective Precip 3h: SURFPREC.EAU.CON(t=3) - SURFPREC.EAU.CON(t=0)
     print(">>> [3/4] Testing ALADIN Convective 3h Decumulation [CON(t=3) - CON(t=0)]...")
@@ -155,7 +155,7 @@ def test_cli_convert_what_plot_commands(tmp_path):
     cmd_plot = [
         sys.executable, "-m", "meteo2zarr.cli", "plot",
         str(store_path),
-        "-f", "t2",
+        "-f", "2t",
         "--timestep", "3",
         "-O", str(tmp_path)
     ]
