@@ -80,6 +80,15 @@ def main() -> None:
     plot_parser.add_argument("-O", "--outputfilename", dest="savefig", default=None, nargs="?", const=True, help="Save to specified filename or use standard default filename (zarrStore_subgroups_parameters_date_timestep.png) if flag is passed alone.")
     plot_parser.add_argument("--fd", "--figures_dpi", dest="fd", type=int, default=150, help="Resolution (DPI) of saved figure.")
 
+    # 5. Merge subcommand
+    merge_parser = subparsers.add_parser("merge", help="Merge multiple Zarr stores with identical spatial geometry into a unified Zarr store")
+    merge_parser.add_argument("stores", nargs="+", help="Paths to one or more Zarr stores or run directories to merge.")
+    merge_parser.add_argument("--output", "-o", required=True, help="Destination directory for the merged Zarr store.")
+    merge_parser.add_argument("--dim", default="time", help="Dimension along which to concatenate datasets (default: 'time').")
+    merge_parser.add_argument("--pyramids", action="store_true", help="Generate multiscale pyramids for merged groups.")
+    merge_parser.add_argument("--pyramid-min-size", type=int, default=64, dest="pyramid_min_size", help="Minimum tile size at the coarsest pyramid level (default: 64).")
+    merge_parser.add_argument("--write-threads", type=int, default=4, dest="write_threads", help="Number of threads for writing.")
+
     # 4. QC subcommand
     qc_parser = subparsers.add_parser("qc", help="Run Quality Control checks on an existing Zarr store")
     qc_parser.add_argument("store", help="Path to the Zarr store or run directory to check.")
@@ -133,6 +142,20 @@ def main() -> None:
             stdout=args.stdout,
             verbose=args.verbose,
         )
+
+    elif args.command == "merge":
+        from meteo2zarr.core.merger import ZarrMerger
+        merger = ZarrMerger(
+            use_pyramids=args.pyramids,
+            pyramid_min_size=args.pyramid_min_size,
+            write_threads=args.write_threads,
+        )
+        ok = merger.merge(
+            stores=args.stores,
+            output_dir=args.output,
+            dim=args.dim,
+        )
+        sys.exit(0 if ok else 1)
 
     elif args.command == "qc":
         store = open_store(args.store)
