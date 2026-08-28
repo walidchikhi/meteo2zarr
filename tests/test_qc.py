@@ -1,0 +1,163 @@
+"""Tests for QC validation and dry-run mode."""
+
+import numpy as np
+import pandas as pd
+import pytest
+import xarray as xr
+from pathlib import Path
+from datetime import datetime
+
+from meteo2zarr.processing.qc import QCValidator, QCReport
+
+
+def _make_ds(data: dict, attrs: dict = None) -> xr.Dataset:
+    """Helper: build a minimal 1D time Dataset."""
+    times = pd.date_range("2026-03-01", periods=5, freq="1h")
+    ds = xr.Dataset(
+        data_vars={k: (["time"], v) for k, v in data.items()},
+        coords={"time": times},
+    )
+    if attrs:
+        for var, a in attrs.items():
+            ds[var].attrs.update(a)
+    return ds
+
+
+# ---------------------------------------------------------------------------
+# QCValidator unit tests
+# ---------------------------------------------------------------------------
+
+def test_qc_passes_valid_temperature():
+    ds = _make_ds({"2t": [15.0, 20.0, 25.0, 18.0, 22.0]},
+                  attrs={"2t": {"shortname": "2t", "units": "Celsius"}})
+    validator = QCValidator()
+    report = validator.validate(ds)
+    assert report.passed
+    assert report.n_fail == 0
+    result = next(r for r in report.results if r.variable == "2t")
+    assert result.status == "PASS"
+
+
+def test_qc_detects_all_nan():
+    ds = _make_ds({"tp": [np.nan, np.nan, np.nan, np.nan, np.nan]})
+    validator = QCValidator()
+    report = validator.validate(ds)
+    result = next(r for r in report.results if r.variable == "tp")
+    assert result.status == "FAIL"
+    assert any("NaN" in issue for issue in result.issues)
+
+
+def test_qc_detects_high_nan_ratio():
+    # 4 out of 5 values are NaN → 80% ratio, above 5% threshold
+    ds = _make_ds({"tp": [1.0, np.nan, np.nan, np.nan, np.nan]})
+    validator = QCValidator()
+    report = validator.validate(ds)
+    result = next(r for r in report.results if r.variable == "tp")
+    assert result.status in ("WARN", "FAIL")
+    assert any("NaN ratio" in issue for issue in result.issues)
+
+
+def test_qc_detects_out_of_range_temperature():
+    # 500°C is physically impossible for 2m temperature
+    ds = _make_ds({"2t": [15.0, 20.0, 500.0, 18.0, 22.0]},
+                  attrs={"2t": {"shortname": "2t"}})
+    validator = QCValidator()
+    report = validator.validate(ds)
+    result = next(r for r in report.results if r.variable == "2t")
+    assert result.status in ("WARN", "FAIL")
+    assert any("Out-of-range" in issue for issue in result.issues)
+
+
+def test_qc_detects_constant_zero_field():
+    ds = _make_ds({"ws": [0.0, 0.0, 0.0, 0.0, 0.0]},
+                  attrs={"ws": {"shortname": "ws"}})
+    validator = QCValidator()
+    report = validator.validate(ds)
+    result = next(r for r in report.results if r.variable == "ws")
+    assert result.status in ("WARN", "FAIL")
+    assert any("constant zero" in issue.lower() for issue in result.issues)
+
+
+def test_qc_detects_fill_value_leak():
+    ds = _make_ds({"tp": [0.5, 9999.0, 1.0, 2.0, 0.0]})
+    validator = QCValidator()
+    report = validator.validate(ds)
+    result = next(r for r in report.results if r.variable == "tp")
+    assert result.status in ("WARN", "FAIL")
+    assert any("fill-value" in issue.lower() for issue in result.issues)
+
+
+def test_qc_report_prints(capsys):
+    ds = _make_ds({"2t": [15.0, 20.0, 25.0, 18.0, 22.0]})
+    validator = QCValidator()
+    report = validator.validate(ds)
+    QCValidator.print_report(report)
+    captured = capsys.readouterr()
+    assert "[QC]" in captured.out
+    assert "Quality Control Report" in captured.out
+
+
+def test_qc_multiple_variables_mixed_results():
+    ds = _make_ds({
+        "2t": [15.0, 20.0, 25.0, 18.0, 22.0],     # good
+        "tp": [np.nan, np.nan, np.nan, np.nan, np.nan],  # all NaN -> FAIL
+    }, attrs={
+        "2t": {"shortname": "2t"},
+        "tp": {"shortname": "tp"},
+    })
+    validator = QCValidator()
+    report = validator.validate(ds)
+    assert not report.passed
+    assert report.n_fail >= 1
+    assert report.n_pass >= 1
+
+
+# ---------------------------------------------------------------------------
+# Dry-run integration test
+# ---------------------------------------------------------------------------
+
+@pytest.mark.skipif(
+    not (Path(__file__).parent / "data" / "arome").exists(),
+    reason="AROME test data not available"
+)
+def test_dry_run_produces_no_zarr_files(tmp_path):
+    """Dry-run must not write any .zarr directories."""
+    from meteo2zarr.core.converter import NWPConverter
+    arome_data = Path(__file__).parent / "data" / "arome"
+
+    conv = NWPConverter(output_dir=tmp_path, dask_workers=2, chunk_time=3)
+    ok = conv.convert(
+        input_dir=arome_data,
+        model="arome",
+        run_date=datetime(2026, 8, 19, 0),
+        fmt="fa",
+        dry_run=True,
+    )
+    assert ok is True
+
+    # No .zarr directories should have been created
+    zarr_dirs = list(tmp_path.rglob("*.zarr"))
+    assert len(zarr_dirs) == 0, f"Dry-run wrote Zarr files: {zarr_dirs}"
+
+
+@pytest.mark.skipif(
+    not (Path(__file__).parent / "data" / "arome").exists(),
+    reason="AROME test data not available"
+)
+def test_dry_run_output_contains_preview(tmp_path, capsys):
+    """Dry-run stdout must contain preview sections."""
+    from meteo2zarr.core.converter import NWPConverter
+    arome_data = Path(__file__).parent / "data" / "arome"
+
+    conv = NWPConverter(output_dir=tmp_path, dask_workers=2, chunk_time=3)
+    conv.convert(
+        input_dir=arome_data,
+        model="arome",
+        run_date=datetime(2026, 8, 19, 0),
+        fmt="fa",
+        dry_run=True,
+    )
+    captured = capsys.readouterr()
+    assert "[DRY-RUN]" in captured.out
+    assert "PREVIEW" in captured.out
+    assert "No files written" in captured.out

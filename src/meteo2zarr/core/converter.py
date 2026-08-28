@@ -15,6 +15,7 @@ from meteo2zarr.io import FAReader, GRIBReader, list_and_classify_files
 from meteo2zarr.io.writer import ZarrGroupPartitioner, ZarrWriter
 from meteo2zarr.processing.accumulations import AccumulationProcessor
 from meteo2zarr.processing.derived import apply_unit_formula, compute_vector_direction, compute_vector_magnitude
+from meteo2zarr.processing.qc import QCValidator
 
 logger = logging.getLogger("meteo2zarr.converter")
 
@@ -33,6 +34,7 @@ class NWPConverter:
         read_threads: int = 16,
         dashboard_address: str = "0.0.0.0:8787",
         use_pyramids: bool = False,
+        run_qc: bool = True,
     ) -> None:
         self.output_dir = Path(output_dir)
         self.cfg = ConfigLoader(config_dir)
@@ -43,12 +45,14 @@ class NWPConverter:
         self.read_threads = read_threads
         self.dashboard_address = dashboard_address
         self.use_pyramids = use_pyramids
+        self.run_qc = run_qc
 
         self.accum_processor = AccumulationProcessor(
             self.cfg.fa_defs.get("accumulations", {})
         )
         self.partitioner = ZarrGroupPartitioner(self.cfg)
         self.writer = ZarrWriter(use_pyramids=self.use_pyramids, n_threads=self.write_threads)
+        self.qc_validator = QCValidator()
 
     def convert(
         self,
@@ -57,8 +61,19 @@ class NWPConverter:
         run_date: datetime,
         fmt: Optional[str] = None,
         dt_hours: float = 1.0,
+        dry_run: bool = False,
     ) -> bool:
-        """Run complete conversion workflow for a given model run."""
+        """Run complete conversion workflow for a given model run.
+
+        Args:
+            input_dir: Directory containing raw NWP model output files.
+            model: Model name (e.g. arome, aladin, arpege, gfs).
+            run_date: Run date/time of the model.
+            fmt: Optional explicit input file format override.
+            dt_hours: Timestep delta in hours (used for decumulation).
+            dry_run: If True, inspect and preview what would be produced
+                     without writing any Zarr files to disk.
+        """
         input_path = Path(input_dir)
         if not input_path.exists():
             print(f"[ERROR] Input directory does not exist: {input_path}")
@@ -69,9 +84,10 @@ class NWPConverter:
             print(f"[ERROR] No valid data files found in directory: {input_path}")
             return False
 
+        mode_label = "[DRY-RUN] " if dry_run else ""
         print("=" * 65)
-        print(f"METEO2ZARR CONVERSION: {model.upper()} (Run: {run_date.strftime('%Y-%m-%d %H:00 UTC')})")
-        print(f"Format: {detected_fmt.upper()} | Total Files: {len(files)} | Output: {self.output_dir}")
+        print(f"{mode_label}METEO2ZARR CONVERSION: {model.upper()} (Run: {run_date.strftime('%Y-%m-%d %H:00 UTC')})")
+        print(f"{mode_label}Format: {detected_fmt.upper()} | Total Files: {len(files)} | Output: {self.output_dir}")
         print("=" * 65)
 
         try:
@@ -82,15 +98,29 @@ class NWPConverter:
                 return False
 
             # 2. Apply Meteorological Transformations (Decumulation & Sliding Windows)
-            print("\n[3/4] Calculating precipitation decumulations and derived fields...")
+            print(f"\n[3/4] Calculating precipitation decumulations and derived fields...")
             t_tr = time.perf_counter()
             ds = self._apply_transformations(ds, dt_hours)
             print(f"   [OK] Derived meteorology fields computed in {time.perf_counter() - t_tr:.2f}s")
 
-            # 3. Partition into Groups
+            # 3. QC Validation
+            if self.run_qc:
+                print("\n[QC] Running quality control checks on ingested fields...")
+                qc_report = self.qc_validator.validate(ds)
+                QCValidator.print_report(qc_report)
+                if not qc_report.passed:
+                    logger.warning("QC detected FAILED fields. Conversion continues but please review the report.")
+
+            # 4. Partition into Groups (needed for dry-run preview too)
             grouped = self.partitioner.partition(ds)
 
-            # 4. Write Grouped Zarr Stores
+            # DRY-RUN: print preview and stop before writing
+            if dry_run:
+                self._print_dry_run_summary(ds, grouped, detected_fmt, files)
+                print("\n[DRY-RUN] No files written. Remove --dry-run to execute.\n")
+                return True
+
+            # 5. Write Grouped Zarr Stores
             run_str = run_date.strftime("%Y%m%d%H")
             run_out_dir = self.output_dir / f"{model}_{run_str}"
             self.writer.write_all(grouped, run_out_dir)
@@ -103,6 +133,48 @@ class NWPConverter:
             logger.exception("Conversion failed: %s", e)
             print(f"\n[ERROR] Conversion failed: {e}")
             return False
+
+    def _print_dry_run_summary(
+        self,
+        ds: xr.Dataset,
+        grouped: Dict[str, xr.Dataset],
+        fmt: str,
+        files: List[Path],
+    ) -> None:
+        """Print a detailed dry-run preview of what would be written."""
+        sep = "=" * 65
+        print(f"\n[DRY-RUN] {sep}")
+        print("[DRY-RUN]  PREVIEW: What would be produced")
+        print(f"[DRY-RUN] {sep}")
+
+        # Timeline summary
+        if "time" in ds.dims:
+            times = ds["time"].values
+            import pandas as pd
+            t_start = pd.Timestamp(times[0])
+            t_end = pd.Timestamp(times[-1])
+            n_steps = len(times)
+            span_h = (t_end - t_start).total_seconds() / 3600
+            print(f"[DRY-RUN]  Files   : {len(files)} ({fmt.upper()})")
+            print(f"[DRY-RUN]  Timeline: {n_steps} timesteps | {t_start.strftime('%Y-%m-%d %H:%MZ')} -> {t_end.strftime('%Y-%m-%d %H:%MZ')} ({span_h:.0f}h span)")
+
+        # Variables
+        print(f"[DRY-RUN]  Variables ingested ({len(ds.data_vars)}):")
+        for vname in sorted(ds.data_vars):
+            da = ds[vname]
+            unit = da.attrs.get("units", "?")
+            desc = da.attrs.get("long_name", da.attrs.get("description", ""))
+            ltype = da.attrs.get("level_type", "")
+            acc = da.attrs.get("acc_hours")
+            tag = f"[{acc}h accumulation]" if acc else ""
+            print(f"[DRY-RUN]    - {vname:<22} | {unit:<12} | {ltype:<10} | {desc} {tag}")
+
+        # Groups to write
+        print(f"[DRY-RUN]  Zarr groups to write ({len(grouped)}):")
+        for gname, gds in grouped.items():
+            print(f"[DRY-RUN]    - {gname:<20} : {len(gds.data_vars)} variable(s) -> {gname}.zarr")
+
+        print(f"[DRY-RUN] {sep}\n")
 
     def _ingest(self, files: List[Path], fmt: str) -> Optional[xr.Dataset]:
         """Ingests raw files based on detected/configured format."""
