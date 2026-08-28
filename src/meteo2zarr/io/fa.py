@@ -220,8 +220,11 @@ class FAReader(BaseNWPReader):
                     "level_value": meta["level_value"],
                     "shortname": meta["shortname"],
                 }
+                if meta["level_type"] == "model_level":
+                    attrs["level_index"] = int(meta["level_value"])
                 if meta.get("height_m") is not None:
                     attrs["height_above_ground"] = meta["height_m"]
+                    attrs["standard_atmosphere_height"] = meta["height_m"]
                     attrs["height_units"] = "m"
 
                 da_.attrs.update(attrs)
