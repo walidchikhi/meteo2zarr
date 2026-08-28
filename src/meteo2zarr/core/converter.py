@@ -96,6 +96,7 @@ class NWPConverter:
         print(f"{mode_label}Format: {detected_fmt.upper()} | Total Files: {len(files)} | Output: {self.output_dir}")
         print("=" * 65)
 
+        t_total_start = time.perf_counter()
         try:
             # 1. Ingest Dataset with dedicated reader
             ds = self._ingest(files, detected_fmt)
@@ -131,8 +132,12 @@ class NWPConverter:
             run_out_dir = self.output_dir / f"{model}_{run_str}"
             self.writer.write_all(grouped, run_out_dir)
 
+            total_elapsed = time.perf_counter() - t_total_start
+            mins, secs = divmod(int(total_elapsed), 60)
+            elapsed_str = f"{mins}m {secs}s" if mins > 0 else f"{secs:.1f}s"
             print("\n" + "=" * 65)
             print(f"SUCCESS: All Zarr groups generated in: {run_out_dir}")
+            print(f"Total conversion time: {elapsed_str}")
             print("=" * 65 + "\n")
             return True
         except Exception as e:

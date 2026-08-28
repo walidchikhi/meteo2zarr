@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
+import zarr
 
 from meteo2zarr.io.writer import ZarrWriter
 
@@ -49,51 +50,60 @@ def test_factors_custom_min_size():
 
 
 # ---------------------------------------------------------------------------
-# Full write tests
+# Full write tests (subgroups inside the exact same zarr store)
 # ---------------------------------------------------------------------------
 
+def test_pyramids_written_inside_same_store(tmp_path):
+    """use_pyramids=True: pyramid levels must appear as sub-groups inside surface.zarr."""
+    pytest.importorskip("ndpyramid")
+
+    ds = _make_spatial_ds(ny=128, nx=160)
+    writer = ZarrWriter(use_pyramids=True, pyramid_min_size=64)
+    writer._write_group("surface", ds, tmp_path)
+
+    zarr_path = tmp_path / "surface.zarr"
+    assert zarr_path.exists(), "Full-res Zarr not written"
+    assert not (tmp_path / "surface_pyramids.zarr").exists(), "No separate pyramid file expected"
+
+    z = zarr.open(str(zarr_path), "r")
+    # 128//2=64>=64, 128//4=32<64 -> factor [2] -> sub-group 'level_2'
+    assert "level_2" in z, f"Expected 'level_2' sub-group inside surface.zarr, got: {list(z.keys())}"
+
+
+def test_pyramids_level_shape_is_coarser(tmp_path):
+    """The pyramid sub-group must have smaller spatial dimensions than the full-res."""
+    pytest.importorskip("ndpyramid")
+
+    ds = _make_spatial_ds(ny=128, nx=160)
+    writer = ZarrWriter(use_pyramids=True, pyramid_min_size=64)
+    writer._write_group("surface", ds, tmp_path)
+
+    z = zarr.open(str(tmp_path / "surface.zarr"), "r")
+    full_shape = z["2t"].shape          # (time, lat, lon)
+    coarse_shape = z["level_2"]["2t"].shape
+    assert coarse_shape[-1] < full_shape[-1], "Coarser level must have smaller lon dimension"
+    assert coarse_shape[-2] < full_shape[-2], "Coarser level must have smaller lat dimension"
+
+
 def test_pyramids_not_written_when_disabled(tmp_path):
-    """Default (use_pyramids=False): no pyramids directory is created."""
+    """Default (use_pyramids=False): no pyramid sub-groups are added."""
     ds = _make_spatial_ds(ny=128, nx=160)
     writer = ZarrWriter(use_pyramids=False)
     writer._write_group("surface", ds, tmp_path)
 
-    assert (tmp_path / "surface.zarr").exists(), "Full-res Zarr not written"
-    assert not (tmp_path / "surface_pyramids.zarr").exists(), "Pyramid should NOT exist"
-
-
-def test_pyramids_written_to_disk(tmp_path):
-    """use_pyramids=True: a *_pyramids.zarr directory must be created."""
-    pytest.importorskip("ndpyramid")
-
-    ds = _make_spatial_ds(ny=128, nx=160)
-    writer = ZarrWriter(use_pyramids=True, pyramid_min_size=64)
-    writer._write_group("surface", ds, tmp_path)
-
-    assert (tmp_path / "surface.zarr").exists(), "Full-res Zarr not written"
-    assert (tmp_path / "surface_pyramids.zarr").exists(), "Pyramid Zarr not written"
-
-
-def test_pyramids_have_correct_level_keys(tmp_path):
-    """Pyramid store must contain expected sub-group keys ('0', '1', ...)."""
-    pytest.importorskip("ndpyramid")
-    import zarr
-
-    ds = _make_spatial_ds(ny=128, nx=160)
-    writer = ZarrWriter(use_pyramids=True, pyramid_min_size=64)
-    writer._write_group("surface", ds, tmp_path)
-
-    pyr = zarr.open(str(tmp_path / "surface_pyramids.zarr"), "r")
-    # 128//2=64>=64, 128//4=32<64 -> one level, key '0'
-    assert "0" in pyr, f"Expected level '0', got: {list(pyr.keys())}"
+    z = zarr.open(str(tmp_path / "surface.zarr"), "r")
+    pyramid_keys = [k for k in z.keys() if k.startswith("level_")]
+    assert len(pyramid_keys) == 0, f"No pyramid sub-groups expected, got: {pyramid_keys}"
 
 
 def test_pyramids_skipped_for_small_grid(tmp_path):
-    """Grid smaller than 2*min_tile_size should not produce any pyramid."""
+    """Grid smaller than 2*min_tile_size: no pyramid sub-groups added."""
     pytest.importorskip("ndpyramid")
 
-    ds = _make_spatial_ds(ny=60, nx=60)  # 60 < 64*2 = 128 -> skip
+    ds = _make_spatial_ds(ny=60, nx=60)  # 60 < 64*2 -> skip
     writer = ZarrWriter(use_pyramids=True, pyramid_min_size=64)
     writer._write_group("surface", ds, tmp_path)
 
-    assert not (tmp_path / "surface_pyramids.zarr").exists(), "Pyramid should be skipped"
+    z = zarr.open(str(tmp_path / "surface.zarr"), "r")
+    pyramid_keys = [k for k in z.keys() if k.startswith("level_")]
+    assert len(pyramid_keys) == 0, "Pyramid should be skipped for small grids"

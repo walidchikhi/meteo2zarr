@@ -158,10 +158,15 @@ class ZarrWriter:
         return factors
 
     def _write_pyramids(self, group_name: str, ds: xr.Dataset, zarr_path: Path) -> None:
-        """Generate and write a multiscale coarsened pyramid alongside the full-res store.
+        """Append coarser pyramid levels as sub-groups inside the existing zarr store.
 
-        The pyramid is stored as ``<group>_pyramids.zarr`` next to ``<group>.zarr``.
-        Level keys follow the ndpyramid convention: '0' = factor 2, '1' = factor 4, etc.
+        Levels are written directly into ``<group>.zarr`` as sub-groups:
+          ``<group>.zarr/level_2/``   (factor x2)
+          ``<group>.zarr/level_4/``   (factor x4)
+          ...
+
+        This keeps the store layout identical to the non-pyramid case — only
+        extra resolution sub-groups are added inside the same file.
         """
         try:
             from ndpyramid import pyramid_coarsen
@@ -189,32 +194,26 @@ class ZarrWriter:
             logger.warning("No spatial dims found — skipping pyramids for '%s'.", group_name)
             return
 
-        pyr_path = zarr_path.parent / f"{group_name}_pyramids.zarr"
-        tmp_pyr = pyr_path.with_suffix(".zarr.tmp")
-        if tmp_pyr.exists():
-            shutil.rmtree(tmp_pyr)
-
         print(
             f"      [PYRAMIDS] Generating {len(factors)} level(s) "
-            f"(factors: {factors}) for '{group_name}'... ",
+            f"(factors: {factors}) inside '{group_name}.zarr'... ",
             end="", flush=True,
         )
         t0 = time.perf_counter()
         try:
             pyr = pyramid_coarsen(ds, factors=factors, dims=spatial_dims, boundary="trim")
-            pyr.to_zarr(str(tmp_pyr))
-
-            if pyr_path.exists():
-                shutil.rmtree(pyr_path)
-            tmp_pyr.rename(pyr_path)
-
-            size_mb = sum(f.stat().st_size for f in pyr_path.rglob("*") if f.is_file()) / 1e6
-            print(f"Done in {time.perf_counter() - t0:.1f}s ({size_mb:.1f} MB)")
+            # Write each coarser level as a sub-group INSIDE the same zarr store
+            for level_idx, factor in enumerate(factors):
+                level_ds = pyr[str(level_idx)].ds
+                level_ds.to_zarr(
+                    str(zarr_path),
+                    group=f"level_{factor}",
+                    mode="a",
+                )
+            print(f"Done in {time.perf_counter() - t0:.1f}s")
             logger.info(
-                "Pyramids written to %s (%d levels, factors=%s)", pyr_path, len(factors), factors
+                "Pyramid levels %s written into %s", factors, zarr_path
             )
         except Exception as e:
             print("FAILED")
             logger.warning("Pyramid generation failed for '%s': %s", group_name, e)
-            if tmp_pyr.exists():
-                shutil.rmtree(tmp_pyr)
