@@ -40,3 +40,39 @@ def test_fa_meta_resolver():
     meta_wind = resolver.resolve("CLSVENT.ZONAL")
     assert meta_wind is not None
     assert meta_wind["shortname"] in ("u10", "10u")
+
+
+def test_list_and_classify_single_file(tmp_path):
+    """list_and_classify_files should support passing a single file path directly."""
+    from meteo2zarr.io.base import list_and_classify_files
+    test_file = tmp_path / "sample.nc"
+    test_file.write_bytes(b"CDF\x01test")
+    
+    fmt, files = list_and_classify_files(test_file)
+    assert fmt == "netcdf"
+    assert len(files) == 1
+    assert files[0] == test_file
+
+
+def test_convert_single_fa_file(tmp_path):
+    """NWPConverter should convert a single file passed as input_target."""
+    import epygram
+    from datetime import datetime
+    from meteo2zarr.core.converter import NWPConverter
+    
+    arome_data = Path(__file__).parent / "data" / "arome"
+    if not arome_data.exists():
+        pytest.skip("AROME test data not available")
+    
+    single_file = arome_data / "FULLPOS_2026081900_0000"
+    conv = NWPConverter(output_dir=tmp_path, dask_workers=2, chunk_time=1)
+    ok = conv.convert(
+        input_target=single_file,
+        model="arome",
+        run_date=datetime(2026, 8, 19, 0),
+        fmt="fa",
+    )
+    assert ok is True
+    zarr_out = tmp_path / "arome_2026081900"
+    assert zarr_out.exists()
+    assert (zarr_out / "surface.zarr").exists()

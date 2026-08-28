@@ -35,7 +35,8 @@ def main() -> None:
     conv_parser = subparsers.add_parser("convert", help="Convert model run to Zarr")
     conv_parser.add_argument("--model", required=True, help="Model name (e.g. arome, aladin, arpege, gfs)")
     conv_parser.add_argument("--run", required=True,default=datetime.strftime(datetime.now(), "%Y%m%d%H"), help="Run timestamp in YYYYMMDDHH format")
-    conv_parser.add_argument("--input", required=True, help="Directory containing raw model output files")
+    conv_parser.add_argument("--input", "-i", default=None, help="Directory containing raw model output files, or path to a single file")
+    conv_parser.add_argument("--file", "-f", default=None, help="Path to a single raw model output file to convert")
     conv_parser.add_argument("--output", default="./zarr", help="Output directory for Zarr stores")
     conv_parser.add_argument("--config", default=None, help="Custom configuration directory")
     conv_parser.add_argument("--fmt", default=None, choices=["fa", "lfa", "grib", "grib1", "grib2", "netcdf"], help="Input file format")
@@ -109,8 +110,13 @@ def main() -> None:
             run_qc=args.run_qc,
         )
 
+        input_target = args.file or args.input
+        if not input_target:
+            logger.error("Either --input or --file must be specified.")
+            sys.exit(1)
+
         ok = converter.convert(
-            input_dir=args.input,
+            input_target=input_target,
             model=args.model,
             run_date=run_date,
             fmt=args.fmt,

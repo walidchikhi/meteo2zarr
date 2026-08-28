@@ -63,9 +63,17 @@ def detect_file_format(file_path: Path) -> str:
     return "unknown"
 
 
-def list_and_classify_files(input_dir: Path, explicit_fmt: Optional[str] = None) -> tuple[str, List[Path]]:
-    """Scan input directory, filter relevant files, and identify the dataset format."""
-    all_files = sorted([p for p in input_dir.iterdir() if p.is_file()])
+def list_and_classify_files(input_path: Path, explicit_fmt: Optional[str] = None) -> tuple[str, List[Path]]:
+    """Scan input path (directory or single file), filter relevant files, and identify the dataset format."""
+    path = Path(input_path)
+    if not path.exists():
+        return "none", []
+
+    if path.is_file():
+        all_files = [path]
+    else:
+        all_files = sorted([p for p in path.iterdir() if p.is_file()])
+
     if not all_files:
         return "none", []
 
@@ -80,7 +88,7 @@ def list_and_classify_files(input_dir: Path, explicit_fmt: Optional[str] = None)
     for sample in all_files[:5]:
         detected = detect_file_format(sample)
         if detected != "unknown":
-            logger.info("Auto-detected input format: %s for %s", detected, input_dir)
+            logger.info("Auto-detected input format: %s for %s", detected, input_path)
             return detected, all_files
 
     # Default fallback: check if epygram can open

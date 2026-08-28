@@ -62,32 +62,42 @@ class NWPConverter:
 
     def convert(
         self,
-        input_dir: str | Path,
-        model: str,
-        run_date: datetime,
+        input_target: Optional[str | Path] = None,
+        model: str = "",
+        run_date: Optional[datetime] = None,
         fmt: Optional[str] = None,
         dt_hours: float = 1.0,
         dry_run: bool = False,
+        input_dir: Optional[str | Path] = None,
     ) -> bool:
-        """Run complete conversion workflow for a given model run.
+        """Run complete conversion workflow for a given model run or single file.
 
         Args:
-            input_dir: Directory containing raw NWP model output files.
+            input_target: Directory containing raw NWP files or path to a single file.
             model: Model name (e.g. arome, aladin, arpege, gfs).
-            run_date: Run date/time of the model.
+            run_date: Run date/time of the model (optional, defaults to now).
             fmt: Optional explicit input file format override.
             dt_hours: Timestep delta in hours (used for decumulation).
             dry_run: If True, inspect and preview what would be produced
                      without writing any Zarr files to disk.
+            input_dir: Backward-compatible alias for input_target.
         """
-        input_path = Path(input_dir)
+        target = input_target if input_target is not None else input_dir
+        if target is None:
+            print("[ERROR] No input directory or file specified.")
+            return False
+
+        if run_date is None:
+            run_date = datetime.now()
+
+        input_path = Path(target)
         if not input_path.exists():
-            print(f"[ERROR] Input directory does not exist: {input_path}")
+            print(f"[ERROR] Input directory or file does not exist: {input_path}")
             return False
 
         detected_fmt, files = list_and_classify_files(input_path, explicit_fmt=fmt)
         if not files:
-            print(f"[ERROR] No valid data files found in directory: {input_path}")
+            print(f"[ERROR] No valid data files found: {input_path}")
             return False
 
         mode_label = "[DRY-RUN] " if dry_run else ""
@@ -197,6 +207,11 @@ class NWPConverter:
             return reader.read_all(files, n_threads=self.read_threads)
         elif fmt in ("netcdf", "nc"):
             try:
+                if len(files) == 1:
+                    return xr.open_dataset(
+                        str(files[0]),
+                        chunks={"time": self.chunk_time} if "time" in xr.open_dataset(str(files[0])).dims else {},
+                    )
                 return xr.open_mfdataset(
                     [str(f) for f in files],
                     engine="netcdf4",
