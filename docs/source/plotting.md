@@ -1,85 +1,92 @@
-# Cartographic Plotting
+# Plotting and Cartography Guide
 
-`meteo2zarr` includes a high-performance cartographic rendering engine built on top of Matplotlib and Cartopy, optimized to render publication-ready maps in less than 2 seconds using pre-cached local NaturalEarth geometries and automatic domain bounding.
+`meteo2zarr` includes a plotting engine supporting 1D and 2D curvilinear grids, Cartopy projections, automatic wind barbs/vectors overlays, and export to PNG and PDF.
 
----
-
-## 1. Gallery of Generated Products (ALADIN Operational Domain)
-
-The following figures illustrate the diverse plotting capabilities of `meteo2zarr` generated directly from the complete operational ALADIN dataset:
-
-### 10m Wind Vectors (Meteorological Barbs & Color-coded Speed)
-```python
-store.plot(wu='u10', wv='v10', timestep=12, group='surface', vector_plot_method='barbs', vectors_subsampling=14, savefig=True)
-```
-!['ALADIN 10m Wind Barbs and Speed'](_static/images/aladin_wind_barbs.png)
-
----
-
-### Streamlines over 2m Temperature Background
-```python
-store.plot(field='t2', wu='u10', wv='v10', timestep=12, group='surface', vector_plot_method='streamplot', plot_method='pcolormesh', colormap='Spectral_r', savefig=True)
-```
-!['ALADIN Streamlines over Temperature'](_static/images/aladin_temp_streamlines.png)
-
----
-
-### 500 hPa Geopotential Height (Isoline Contours)
-```python
-store.plot(field='gh500', timestep=12, group='alt_pressure', plot_method='contour', colormap='viridis', savefig=True)
-```
-!['ALADIN 500 hPa Geopotential Height Contours'](_static/images/aladin_gh500_contour.png)
-
----
-
-### 2m Temperature Field (Shaded Contours + Turbo Colormap)
-```python
-store.plot(field='t2', timestep=12, plot_method='contourf', colormap='turbo', savefig=True)
-```
-!['ALADIN 2m Temperature Forecast (contourf)'](_static/images/aladin_t2_contourf.png)
-
----
-
-### Decumulated 3-Hour Convective Precipitation
-```python
-store.plot(field='twatp_con_3h', timestep=12, group='surface_3h', plot_method='contourf', colormap='YlGnBu', savefig=True)
-```
-!['ALADIN 3h Decumulated Convective Rain'](_static/images/aladin_precip_3h.png)
-
----
-
-## 2. Automatic Title and Filename Conventions
-
-When saving with `-O` or `savefig=True`, filenames and titles follow clean, structured conventions:
-
-- Filename format: `<store>_<subgroup>_<param>_<date>_<timestep>.png`  
-  *Example*: `aladin_2026081900_surface_t2_2026081912_t12.png`
-- Title format (2-line layout):
-  ```text
-  Store: <store> | Group: <group>
-  Param: <param_description> [<unit>] | Validity: <datetime> (+<step>h)
-  ```
-
----
-
-## 3. CLI Commands Reference
+## CLI Usage
 
 ```bash
-# Plot 10m wind barbs with background speed
-meteo2zarr plot output_zarr/aladin_2026081900 --wU u10 --wV v10 --vpm barbs -s 14 -O
+meteo2zarr plot [OPTIONS] <STORE_PATH>
+```
 
-# Streamlines over 2m temperature
-meteo2zarr plot output_zarr/aladin_2026081900 -f t2 --wU u10 --wV v10 --vpm streamplot -c Spectral_r -O
+### Options Reference
 
-# 500 hPa Geopotential Height isolines
-meteo2zarr plot output_zarr/aladin_2026081900 -f gh500 -g alt_pressure --pm contour -c viridis -O
+| Option | Shorthand | Type | Default | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `-f` | `--field` | String | None | Variable name to plot (e.g. `2t`, `ws10`, `ts`, `vertic_diver_s022`). |
+| `--wu` | | String | None | U-wind component variable name for vector plots. |
+| `--wv` | | String | None | V-wind component variable name for vector plots. |
+| `-t` | `--timestep` | Integer | `0` | Forecast timestep index to plot. |
+| `-g` | `--group` | String | None | Explicit group name (e.g. `surface`, `model_levels`). |
+| `-m` | `--method` | String | `pcolormesh` | Plot rendering method: `pcolormesh`, `contourf`, `contour`. |
+| `-c` | `--cmap` | String | `Spectral_r` | Matplotlib colormap palette name. |
+| `--vector-method`| | String | `barbs` | Vector visualization method: `barbs`, `quiver`, `streamplot`. |
+| `--subsampling` | | Integer | `15` | Spatial subsampling step for wind barbs/vectors. |
+| `--zoom` | | String | None | Spatial bounding box: `lonmin=X,lonmax=Y,latmin=A,latmax=B`. |
+| `--title` | | String | None | Custom plot title. |
+| `-o` | `--output` | Path | None | Save figure to PNG or PDF file. |
 
-# Shaded contour plot (contourf) with custom colormap
-meteo2zarr plot output_zarr/aladin_2026081900 -f t2 --pm contourf -c turbo -O
+## Examples
 
-# Centering colormap on 0 (ideal for anomalies or Celsius temperature around 0°C)
-meteo2zarr plot output_zarr/aladin_2026081900 -f t2 -t -O
+### Plotting Surface Temperature
 
-# Geographic zoom onto custom bounding box
-meteo2zarr plot output_zarr/aladin_2026081900 -f t2 --zoom "lonmin=-2, lonmax=12, latmin=30, latmax=40" -O
+```bash
+meteo2zarr plot -f 2t /path/to/zarr_stores/arome_2026010100 \
+  -c coolwarm \
+  -m contourf \
+  -o temperature_map.png
+```
+
+### Plotting Wind Speed with Automatic Wind Barbs Overlay
+
+When plotting wind fields (such as `ws10`, `wdir10`, `10u`, `10v`), `meteo2zarr` automatically detects the orthogonal components and overlays wind barbs:
+
+```bash
+meteo2zarr plot -f ws10 /path/to/zarr_stores/arome_2026010100 \
+  --vector-method barbs \
+  --subsampling 20 \
+  -o wind_barbs_map.pdf
+```
+
+### Plotting Model Level Fields
+
+```bash
+meteo2zarr plot -f vertic_diver_s022 /path/to/zarr_stores/arome_2026010100 \
+  -c viridis \
+  -o model_level_22.png
+```
+
+### Spatial Zooming
+
+```bash
+meteo2zarr plot -f 2t /path/to/zarr_stores/arome_2026010100 \
+  --zoom "lonmin=2.0,lonmax=10.0,latmin=34.0,latmax=38.0" \
+  -o zoomed_map.png
+```
+
+## Python API
+
+```python
+from meteo2zarr import MeteoZarr
+
+store = MeteoZarr("/path/to/zarr_stores/arome_2026010100")
+
+# Render scalar map with custom colormap
+fig, ax = store.plot(
+    field="2t",
+    timestep=0,
+    colormap="Spectral_r",
+    plot_method="contourf",
+    savefig="output_map.png",
+    dpi=150,
+)
+
+# Render wind vector plot with barbs
+fig, ax = store.plot(
+    wu="10u",
+    wv="10v",
+    timestep=0,
+    vector_plot_method="barbs",
+    savefig="wind_vectors.pdf",
+    dpi=200,
+)
 ```

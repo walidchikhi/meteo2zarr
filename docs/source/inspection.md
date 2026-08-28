@@ -1,72 +1,75 @@
-# Store Inspection (`what`)
+# Inspection and Quality Control
 
-The `what` utility provides instantaneous dataset introspection without reading gigabytes of tensor data into RAM. It reads consolidated metadata dictionaries (`.zmetadata`) in sub-milliseconds.
+`meteo2zarr` provides tools to inspect dataset contents, verify dimensions, and execute physical quality checks.
 
-## CLI Usage
+## Dataset Inspection (`what`)
+
+The `what` command prints a structured summary of a single Zarr store or a multi-group forecast run directory.
+
+### CLI Usage
 
 ```bash
-# Default mode: writes <store_name>.info in the current working directory
-meteo2zarr what output_zarr/aladin_2026081900
+# Inspect a multi-group directory or single store
+meteo2zarr what /path/to/zarr_stores/arome_2026010100
 
-# Print directly to stdout without writing a file (-o / --stdout)
-meteo2zarr what output_zarr/aladin_2026081900 -o
+# Inspect a specific group
+meteo2zarr what /path/to/zarr_stores/arome_2026010100/surface.zarr
 
-# Display the exact list of available timesteps (-d time)
-meteo2zarr what output_zarr/aladin_2026081900 -d time -o
+# Display spatial grid coordinates
+meteo2zarr what /path/to/zarr_stores/arome_2026010100 -d grid
 
-# Sort variables alphabetically (-s / --sortfields)
-meteo2zarr what output_zarr/aladin_2026081900 -s -o
-
-# Inspect detailed grid coordinates (-d grid)
-meteo2zarr what output_zarr/aladin_2026081900 -d grid -o
-
-# Inspect chunk dimensions on disk (-d chunks)
-meteo2zarr what output_zarr/aladin_2026081900 -d chunks -o
-
-# Inspect compression codecs (-d compression)
-meteo2zarr what output_zarr/aladin_2026081900 -d compression -o
+# Display chunking configuration
+meteo2zarr what /path/to/zarr_stores/arome_2026010100 -d chunks
 ```
 
----
-
-## Python API Usage
+### Python API
 
 ```python
-import meteo2zarr as m2z
+from meteo2zarr import MeteoZarr
 
-store = m2z.open("output_zarr/aladin_2026081900")
+store = MeteoZarr("/path/to/zarr_stores/arome_2026010100")
 
-# Write report file: ./aladin_2026081900.info
+# Print to stdout
 store.what()
 
-# Print to stdout with full list of timesteps
-store.what(stdout=True, details="time")
+# Export summary string
+summary = store.what(stdout=False)
+print(summary)
 ```
 
----
+## Quality Control Checks (`qc`)
 
-## Sample Inspection Output with Timesteps (`-d time`)
+The `qc` command evaluates the physical validity of the converted data against configured bounds.
 
-```text
-========================================================================
-METEO2ZARR INSPECTION: aladin_2026081900
-========================================================================
+### Checks Performed
 
-Group: 'surface' (3 variables, 10 timesteps)
-  Time range     : 2026-08-19T00:00:00 -> 2026-08-19T09:00:00
-  Timesteps (10) : 2026-08-19T00:00:00, 2026-08-19T01:00:00, 2026-08-19T02:00:00, 2026-08-19T03:00:00, 2026-08-19T04:00:00, 2026-08-19T05:00:00, 2026-08-19T06:00:00, 2026-08-19T07:00:00, 2026-08-19T08:00:00, 2026-08-19T09:00:00
-  Grid size      : 350 latitudes x 350 longitudes
-  Variables      :
-    - t2               : 2m Temperature [Celsius] (type: surface)
-    - twatp_con        : Convective Precip [kg m-2] (type: surface)
-    - twatp_gec        : Large Scale Precip [kg m-2] (type: surface)
+- **NaN Ratio**: Flags variables where missing values exceed the warning threshold (default: 5%).
+- **Physical Min/Max Bounds**: Verifies values against meteorological limits defined in `quality_checks_bounds.json` (e.g. Temperature between -90°C and +60°C, Wind Speed between 0 and 150 m/s, Pressure between 300 and 1100 hPa).
+- **Constant Field Detection**: Flags fields with zero standard deviation (e.g. accidentally filled with zeros).
+- **Fill Value Leaks**: Detects raw numerical fill values (e.g. `9999.0`, `-999.0`, `1e20`).
 
-Group: 'surface_3h' (2 variables, 7 timesteps)
-  Time range     : 2026-08-19T03:00:00 -> 2026-08-19T09:00:00
-  Timesteps (7)  : 2026-08-19T03:00:00, 2026-08-19T04:00:00, 2026-08-19T05:00:00, 2026-08-19T06:00:00, 2026-08-19T07:00:00, 2026-08-19T08:00:00, 2026-08-19T09:00:00
-  Grid size      : 350 latitudes x 350 longitudes
-  Variables      :
-    - twatp_con_3h     : 3h Accumulated Precipitation [kg m-2] (type: surface)
-    - twatp_gec_3h     : 3h Accumulated Precipitation [kg m-2] (type: surface)
-========================================================================
+### CLI Usage
+
+```bash
+# Run QC on all groups in a run directory
+meteo2zarr qc /path/to/zarr_stores/arome_2026010100
+
+# Run QC with strict exit code (exits with code 1 on failure)
+meteo2zarr qc /path/to/zarr_stores/arome_2026010100 --strict
+
+# Custom missing-value threshold (e.g. 1%)
+meteo2zarr qc /path/to/zarr_stores/arome_2026010100 --nan-threshold 0.01
+```
+
+### Python API
+
+```python
+from meteo2zarr import MeteoZarr
+
+store = MeteoZarr("/path/to/zarr_stores/arome_2026010100")
+
+# Run QC report
+passed = store.qc(group="surface", print_report=True)
+if not passed:
+    print("Quality control failed.")
 ```

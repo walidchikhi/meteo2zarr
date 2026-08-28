@@ -1,88 +1,117 @@
-# NWP Conversion Pipeline and Dask Engine
+# NWP Conversion Guide
 
-## 1. What does Dask do in `meteo2zarr`?
+`meteo2zarr` converts raw Numerical Weather Prediction files into multidimensional, partitioned Zarr stores optimized for high-performance reading and cloud streaming.
 
-In Numerical Weather Prediction (NWP), converting 70+ forecast timesteps containing hundreds of 2D/3D meteorological fields quickly hits the limits of standard sequential Python:
-- **Memory Saturation**: Storing tens of gigabytes of raw uncompressed floating-point grids directly in RAM causes Out-Of-Memory (OOM) crashes.
-- **CPU Bottlenecks**: Computing vector wind speeds $\sqrt{u^2 + v^2}$, wind directions, and sliding-window precipitation decumulations $RR_{3\text{h}}(T) = \text{Acc}(T) - \text{Acc}(T-3\text{h})$ sequentially across 50 million grid points is slow.
+## Command Line Usage
 
-### How Dask Solves This:
-1. **Lazy Execution (Task Graphs)**: Data arrays are represented as lazy computational graphs. No actual computations or memory allocations happen until data is streamed to the Zarr compressor.
-2. **Chunking & Memory Safety**: Multi-dimensional tensors are broken down into small, manageable chunk arrays (e.g. 6 timesteps x 100 x 100).
-3. **Multi-Core / Multi-Process Parallelism**: Dask distributes the mathematical calculations across multiple worker processes simultaneously, taking full advantage of modern multi-core CPUs and HPC clusters.
-4. **Live Visual Monitoring**: Dask provides an embedded real-time web dashboard (at `http://localhost:8787`) to monitor memory consumption, CPU saturation, and task progress live.
+```bash
+meteo2zarr convert [OPTIONS]
+```
 
----
+### Options Reference
 
-## 2. Complete Arguments Reference for `meteo2zarr convert`
+| Option | Shorthand | Type | Default | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `--model` | `-m` | String | *Required* | Model name (e.g. `arome`, `aladin`, `arpege`, `ecmwf`). |
+| `--run` | `-r` | String | *Required* | Forecast run date (`YYYYMMDDHH`). |
+| `--input` | `-i` | Path | None | Input directory containing forecast files (or single file). |
+| `--file` | `-f` | Path | None | Explicit single file conversion. |
+| `--output` | `-o` | Path | `.` | Target output directory for Zarr stores. |
+| `--format` | | String | `auto` | Force format: `auto`, `fa`, `grib1`, `grib2`. |
+| `--dry-run` | | Flag | `False` | Preview ingested variables, groups, and timeline without writing to disk. |
+| `--qc` | | Flag | `False` | Execute automated quality control checks during conversion. |
+| `--pyramids` | | Flag | `False` | Generate multiscale pyramids embedded inside stores. |
+| `--pyramid-min-size` | | Integer | `64` | Minimum spatial dimension to stop pyramid downsampling. |
+| `--threads` | `-t` | Integer | `16` | Number of parallel worker processes. |
 
-The CLI command `meteo2zarr convert` provides a rich set of options to fine-tune parallel reading, distributed computation, and storage chunking:
+## Single File vs. Directory Conversion
+
+### Converting a Full Forecast Run Directory
+
+Ingests all timesteps in parallel, stitches them along the `time` dimension, and computes sliding-window precipitation accumulations (e.g. `RR3h`, `RR6h`, `RR12h`, `RR24h`):
 
 ```bash
 meteo2zarr convert \
-  --model aladin \
-  --run 2026081900 \
-  --input /data/models/aladin/2026081900 \
-  --output ./zarr_output \
-  --fmt fa \
-  --dt-hours 1.0 \
-  --dask-workers 4 \
-  --dask-threads 2 \
-  --chunk-time 6 \
-  --read-threads 16 \
-  --write-threads 4 \
-  --config /path/to/custom_config \
-  --dashboard-address 0.0.0.0:8787
+  --model arome \
+  --run 2026010100 \
+  --input /data/arome/forecasts/2026010100 \
+  --output /data/zarr_stores
 ```
 
-### Detailed Breakdown of Every Argument:
+### Converting a Single File
 
-| Argument | Type | Default | Detailed Description and Impact |
-| :--- | :--- | :--- | :--- |
-| **`--model`** | `str` | *Required* | **NWP Model Name** (`arome`, `aladin`, `arpege`, `gfs`). Determines the appropriate field mapping definitions, accumulation keys, and vertical coordinate rules. |
-| **`--run`** | `str` | *Required* | **Model Run Timestamp** in `YYYYMMDDHH` format (e.g. `2026081900` for August 19, 2026 at 00:00 UTC). Used to tag the dataset time coordinates and generate the root folder name (`<model>_<run>`). |
-| **`--input`** | `str` | *Required* | **Input Files Directory**. The directory path containing the raw FA or GRIB files for this forecast run. |
-| **`--output`** | `str` | `./zarr` | **Destination Directory**. The parent directory where the generated Zarr store directory (`<model>_<run>`) will be created. |
-| **`--fmt`** | `str` | `auto` | **Input Format Force Flag** (`fa`, `lfa`, `grib`, `grib1`, `grib2`, `auto`). When left to `auto`, `meteo2zarr` automatically inspects file headers and extensions to pick the right reader engine. |
-| **`--dt-hours`** | `float` | `1.0` | **Forecast Timestep Frequency (Hours)**. The temporal resolution between consecutive forecast files (e.g. `1.0` for hourly output, `3.0` for 3-hourly). Used by the accumulation engine to convert hour windows into step shifts (`steps = hours / dt_hours`). |
-| **`--dask-workers`** | `int` | `4` | **Number of Dask Worker Processes**. Sets the number of independent Python worker processes spawned by Dask for parallel data computation and compression. |
-| **`--dask-threads`** | `int` | `2` | **Threads per Dask Worker**. Number of parallel threads allocated to each Dask worker. (Total computation threads = `workers * threads`). |
-| **`--chunk-time`** | `int` | `6` | **Zarr Time Chunk Dimension**. Sets how many timesteps are stored together in a single Zarr chunk file on disk. A value of `6` balances fast time-series extraction and spatial slice retrieval. |
-| **`--read-threads`** | `int` | `16` | **Multiprocessing Pool for Raw File Reading**. Size of the dedicated worker pool used to decode raw FA/GRIB files in parallel before handing arrays over to Dask. |
-| **`--write-threads`**| `int` | `4` | **Concurrent Group Writer Threads**. Number of parallel threads used to write distinct Zarr groups (`surface`, `surface_3h`, `alt_pressure`, etc.) to disk simultaneously. |
-| **`--config`** | `str` | `None` | **Custom Configuration Directory**. Path to a custom directory containing `fa_definitions.json`, `grib_definitions.json`, or `zarr_groups.json` to override defaults without modifying code. |
-| **`--dashboard-address`** | `str` | `0.0.0.0:8787` | **Dask Web Dashboard Address**. The host IP and port to bind the Dask monitoring dashboard. Set to `":0"` to pick a random open port, or `None` to disable. |
+Converts an individual timestep file without requiring an entire folder:
 
----
+```bash
+meteo2zarr convert \
+  --model arome \
+  --run 2026010100 \
+  --file /data/arome/ICMSHAL03+0020 \
+  --output /data/zarr_stores
+```
 
-## 3. Python API Equivalent
+## Supported Grids and Geometries
 
-All CLI parameters directly map to the `NWPConverter` class and its `convert()` method:
+### Regular 1D Lon/Lat Grids
+Datasets on regular rectangular latitude/longitude grids are stored with 1D coordinate vectors `latitude(latitude)` and `longitude(longitude)`.
 
-```python
-from datetime import datetime
-from meteo2zarr.core.converter import NWPConverter
+### 2D Curvilinear / Lambert Conformal Conic Grids
+Limited Area Models (such as AROME and ALADIN) defined on Lambert conformal conic or rotated grids are automatically detected. They are preserved with 2D coordinate matrices `latitude(y, x)` and `longitude(y, x)` along spatial dimensions `y` and `x`.
 
-# 1. Initialize the converter with worker and cluster settings
-converter = NWPConverter(
-    output_dir="./output_zarr",
-    dask_workers=4,
-    dask_threads=2,
-    chunk_time=6,
-    read_threads=16,
-    write_threads=4,
-    dashboard_address="0.0.0.0:8787",
-)
+### Spectral Fields Transformation
+Spectral fields in FA files (e.g. vorticity, divergence, temperature on hybrid levels) are automatically transformed to physical grid points via spherical/Fourier transforms (`sp2gp`) prior to extraction.
 
-# 2. Execute the conversion
-success = converter.convert(
-    input_dir="/data/models/aladin/2026081900",
-    model="aladin",
-    run_date=datetime(2026, 8, 19, 0),
-    fmt="fa",
-    dt_hours=1.0,
-    config_dir=None,  # Optional custom config directory
-)
+### Physical Domain Subzone Filtering (C + I Zone)
+In Limited Area Models (LAM), the domain consists of:
+- **C zone**: Central physical computation domain.
+- **I zone**: Intermediate relaxation / coupling zone.
+- **E zone**: Extension zone used only for bi-periodicization in spectral transforms.
 
-print(f"Conversion status: {success}")
+`meteo2zarr` automatically filters out the fictitious extension zone `E` and stores only the physical domain **C + I** (`subzone='CI'`).
+
+## Store Partitioning and Groups
+
+Converted variables are partitioned into dedicated Zarr stores according to [`zarr_groups.json`](configuration.md):
+
+- **`surface.zarr`**: Surface parameters (2m temperature, 10m wind, pressure, humidity).
+- **`model_levels.zarr`**: 3D fields defined on model vertical levels (`S*`).
+- **`alt_pressure.zarr`**: Fields on isobaric pressure levels (`P*`).
+- **`alt_pv.zarr`**: Fields on potential vorticity levels (`V*`).
+- **`daily.zarr`**: Daily aggregated diagnostics (e.g. minimum and maximum temperatures).
+- **`surface_3h.zarr`, `surface_6h.zarr`, `surface_12h.zarr`, `surface_24h.zarr`**: Sliding-window precipitation decumulations.
+
+## Model Vertical Levels and Height Metadata
+
+When model level fields (`S*`) are converted:
+1. Level prefixes (e.g. `S022`, `S090`) are removed from variable names (e.g. `press_depart_s022`, `t_s090`).
+2. Exact standard atmosphere heights in meters (SUSTA) are retrieved from `model_levels.json` and attached to each variable's metadata:
+   - `level_index`: Integer level index (e.g. `90`, `89`, ..., `1`).
+   - `height_above_ground`: Approximate height in meters (e.g. `5.0015` m for level 90).
+   - `standard_atmosphere_height`: Standard atmosphere height in meters.
+   - `height_units`: `"m"`.
+
+## Multiscale Pyramids
+
+When `--pyramids` is enabled, coarsened multiscale levels (`level_2`, `level_4`, etc.) are written as sub-groups within the **same** group Zarr store (e.g. `surface.zarr/level_2/`):
+
+```bash
+meteo2zarr convert \
+  --model arome \
+  --run 2026010100 \
+  --input /data/arome/run \
+  --output /data/zarr_stores \
+  --pyramids \
+  --pyramid-min-size 100
+```
+
+## Dry-Run Mode
+
+Preview the variables that will be ingested, group assignments, timeline resolution, and derived calculations without writing any files to disk:
+
+```bash
+meteo2zarr convert \
+  --model arome \
+  --run 2026010100 \
+  --file /data/arome/ICMSHAL03+0020 \
+  --dry-run
 ```

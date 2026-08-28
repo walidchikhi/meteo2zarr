@@ -1,60 +1,55 @@
 # Installation
 
-## Requirements
+`meteo2zarr` supports Python 3.10 and later on Linux and macOS environments.
 
-- Python: >= 3.9 (recommended 3.10 or 3.11)
-- Core Dependencies: `xarray`, `zarr`, `dask`, `distributed`, `numpy`, `pandas`, `pyyaml`, `numcodecs`, `matplotlib`, `cartopy`
-- Optional NWP Engines:
-  - `epygram` (for FA / LFA format decoding)
-  - `eccodes` (for GRIB1 / GRIB2 format decoding)
+## Base Installation
 
----
-
-## 1. Installation via Python Virtual Environment (venv)
-
-This is the standard and recommended installation method:
+To install the core package:
 
 ```bash
-# Create and activate virtual environment
-python3 -m venv meteo2zarr_env
-source meteo2zarr_env/bin/activate
-
-# Install meteo2zarr
 pip install meteo2zarr
 ```
 
-### System Libraries (Debian / Ubuntu / HPC Linux):
-If compiling or binding NWP decoders (`eccodes`, `cartopy`, `epygram`) inside `venv`:
-```bash
-sudo apt-get update && sudo apt-get install -y libeccodes-dev libgeos-dev libproj-dev
-pip install eccodes cartopy epygram
-```
+## Optional Installation Extras
 
----
+`meteo2zarr` provides modular installation profiles to keep the core package lightweight:
 
-## 2. Alternative Installation via Conda / Mamba
+### Web Explorer Extra
 
-For standalone environments with pre-compiled C-binaries:
+Includes dependencies required for the interactive visual web interface:
 
 ```bash
-# Create dedicated conda environment
-conda create -n meteo2zarr -c conda-forge python=3.10 eccodes cartopy epygram
-conda activate meteo2zarr
-
-# Install meteo2zarr
-pip install meteo2zarr
+pip install "meteo2zarr[web]"
 ```
 
----
+### Full Installation
 
-## 3. Development and Documentation Build
+Includes all core, web explorer, and multiscale pyramid features:
 
-To contribute or build the documentation locally:
+```bash
+pip install "meteo2zarr[full]"
+```
+
+### Development & Testing
+
+Includes test harnesses, coverage tools, and Sphinx documentation builders:
+
+```bash
+pip install "meteo2zarr[dev]"
+```
+
+## Development from Source
+
+To install from source in editable mode:
 
 ```bash
 git clone https://github.com/walidchikhi/meteo2zarr.git
-cd meteo2zarr
-python3 -m venv dev_env
-source dev_env/bin/activate
-pip install -e ".[dev,docs]"
+cd meteo2zarr/meteo2zarr_pkg
+pip install -e ".[full,dev]"
 ```
+
+## System Requirements
+
+- **ecCodes**: Required for GRIB decoding (`libeccodes-dev` or conda `eccodes`).
+- **EPyGrAM**: Required for FA/LFA meteorological format decoding.
+- **Cartopy**: Required for map projections and GIS coastlines/borders.

@@ -1,43 +1,60 @@
-# Reading and Slicing Data
+# Reading and Accessing Zarr Stores
 
-The `MeteoZarr` class provides high-level slicing capabilities that return native, lazy `xarray.DataArray` structures with preserved geospatial coordinates and metadata attributes.
+`meteo2zarr` provides the `MeteoZarr` interface to access datasets with automatic group resolution, time slicing, and metadata extraction.
 
-## Opening a Dataset
+## Initializing MeteoZarr
 
 ```python
-import meteo2zarr as m2z
+from meteo2zarr import MeteoZarr
 
-# Open any store (directory with partitioned groups or single .zarr archive)
-store = m2z.open("/path/to/zarr_store")
+# Open a multi-group run directory or a single Zarr store
+store = MeteoZarr("/path/to/zarr_stores/arome_2026010100")
 ```
 
 ## Listing Available Fields
 
 ```python
 # List all variables across all groups
-all_fields = store.listfields()
-print(all_fields)
-# ['2t', '10u', '10v', 'gh500', 'gh850', 'ps', 'r850', 't850', 'tp_3h', 'tp_6h', 'ws10']
+all_vars = store.listfields()
+print("Variables in store:", all_vars)
 
 # List variables in a specific group
-surface_fields = store.listfields(group="surface")
+surface_vars = store.listfields(group="surface")
+print("Surface variables:", surface_vars)
 ```
 
-## Extracting Fields with `readfield()`
+## Extracting DataArrays (`readfield`)
+
+The `readfield` method extracts an `xarray.DataArray` by shortname or original FA/GRIB identifier:
 
 ```python
-# Read 2m Temperature at timestep 0
-t2_t0 = store.readfield("2t", timestep=0)
-print(t2_t0.shape)  # (350, 350)
-print(t2_t0.attrs["units"])  # 'Celsius'
+# Read 2m temperature at timestep 0
+t2m = store.readfield("2t", timestep=0)
+print("Temperature shape:", t2m.shape)
+print("Temperature units:", t2m.attrs.get("units"))
 
-# Read 3h accumulated precipitation at step 3h
-tp_3h = store.readfield("tp_3h", timestep=0, group="surface_3h")
+# Read wind components
+u10 = store.readfield("10u", timestep=0)
+v10 = store.readfield("10v", timestep=0)
 
-# Read entire time series (omitting timestep returns 3D array: time x lat x lon)
-t2_series = store.readfield("2t")
-print(t2_series.shape)  # (73, 350, 350)
+# Read model level field with height metadata
+t_model = store.readfield("t_s045", timestep=0)
+print("Model level index:", t_model.attrs.get("level_index"))
+print("Height above ground:", t_model.attrs.get("height_above_ground"), "m")
+```
 
-# Slice by date string
-t2_slice = store.readfield("2t", timestep="2026-08-19T06:00:00")
+## Direct Access with Xarray
+
+Since all groups conform to standard Zarr conventions, you can open any group directly with `xarray`:
+
+```python
+import xarray as xr
+
+# Open surface store directly
+ds_surface = xr.open_zarr("/path/to/zarr_stores/arome_2026010100/surface.zarr", consolidated=True)
+print(ds_surface)
+
+# Open model levels store
+ds_model = xr.open_zarr("/path/to/zarr_stores/arome_2026010100/model_levels.zarr", consolidated=True)
+print(ds_model)
 ```

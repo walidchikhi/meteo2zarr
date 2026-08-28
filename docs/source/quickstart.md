@@ -1,56 +1,63 @@
-# Quickstart
+# Quickstart Guide
 
-Get up and running with `meteo2zarr` in less than 2 minutes.
+This guide covers the core workflow of `meteo2zarr`: converting NWP files, inspecting store metadata, running quality control, plotting maps, and launching the interactive web explorer.
 
-## 1. Convert NWP Model Files to Zarr
+## 1. Convert NWP Model Outputs to Zarr
 
-Convert any operational model run (ALADIN, AROME, ARPEGE, GFS) into optimized Zarr stores:
-
-```bash
-# Convert ALADIN FA files
-meteo2zarr convert --model aladin --run 2026081900 --input /path/to/fa_files --output ./output_zarr
-
-# Convert AROME GRIB files
-meteo2zarr convert --model arome --run 2025102200 --input /path/to/grib_files --output ./output_zarr
-```
-
-## 2. Inspect Dataset Contents (`what`)
-
-Inspect all variables, time ranges, and spatial dimensions without loading large data arrays into RAM:
+Convert an entire directory of FA or GRIB files into partitioned Zarr stores:
 
 ```bash
-# Write report to ./aladin_2026081900.info
-meteo2zarr what output_zarr/aladin_2026081900
-
-# Print report directly to terminal
-meteo2zarr what output_zarr/aladin_2026081900 -o
+meteo2zarr convert \
+  --model arome \
+  --run 2026010100 \
+  --input /path/to/raw/files \
+  --output /path/to/zarr_stores
 ```
 
-## 3. High-Performance Meteorological Plotting (`plot`)
+You can also convert a single model file directly:
 
 ```bash
-# Plot 2m Temperature (t2)
-meteo2zarr plot output_zarr/aladin_2026081900 -f t2 -O
-
-# Plot Wind Barbs (10u, 10v)
-meteo2zarr plot output_zarr/aladin_2026081900 --wU 10u --wV 10v -O
+meteo2zarr convert \
+  --model arome \
+  --run 2026010100 \
+  --file /path/to/raw/files/ICMSHAL03+0020 \
+  --output /path/to/zarr_stores
 ```
 
-## 4. Python API Usage
+## 2. Inspect the Zarr Store
 
-```python
-import meteo2zarr as m2z
+Display the dataset structure, spatial grid dimensions, coordinates, timesteps, and variable inventory:
 
-# Open any Zarr store (single, nested, or partitioned groups)
-store = m2z.open("output_zarr/aladin_2026081900")
-
-# Inspect
-store.what()
-
-# Read field as xarray DataArray
-t2 = store.readfield("t2", timestep=0)
-print(f"Mean Temperature: {t2.values.mean():.2f} °C")
-
-# Plot
-store.plot("t2", timestep=0, savefig="t2_carte.png")
+```bash
+meteo2zarr what /path/to/zarr_stores/arome_2026010100
 ```
+
+## 3. Run Quality Control Checks
+
+Validate physical bounds, detect NaN leaks, and check for constant zero fields:
+
+```bash
+meteo2zarr qc /path/to/zarr_stores/arome_2026010100
+```
+
+## 4. Plot Meteorological Fields
+
+Generate a map of a specific variable (e.g., surface temperature `2t` or 10m wind `ws10`):
+
+```bash
+# Plot surface temperature
+meteo2zarr plot -f 2t /path/to/zarr_stores/arome_2026010100 --output temp_map.png
+
+# Plot wind speed with automatic wind barbs overlay
+meteo2zarr plot -f ws10 /path/to/zarr_stores/arome_2026010100 --output wind_map.pdf
+```
+
+## 5. Launch the Visual Web Explorer
+
+Start the web server to explore groups, parameters, and time steps in your browser:
+
+```bash
+meteo2zarr explore /path/to/zarr_stores/arome_2026010100 --host 0.0.0.0 --port 8080
+```
+
+Access the interface at `http://<your-ip>:8080`.
