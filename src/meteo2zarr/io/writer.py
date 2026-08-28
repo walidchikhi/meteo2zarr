@@ -95,9 +95,10 @@ class ZarrGroupPartitioner:
 class ZarrWriter:
     """Writes partitioned datasets to cloud-optimized Zarr stores in parallel."""
 
-    def __init__(self, use_pyramids: bool = False, n_threads: int = 4) -> None:
+    def __init__(self, use_pyramids: bool = False, n_threads: int = 4, pyramid_min_size: int = 64) -> None:
         self.use_pyramids = use_pyramids
         self.n_threads = n_threads
+        self.pyramid_min_size = pyramid_min_size
 
     def write_all(self, group_datasets: Dict[str, xr.Dataset], run_dir: Path) -> None:
         run_dir.mkdir(parents=True, exist_ok=True)
@@ -143,3 +144,77 @@ class ZarrWriter:
         if output_path.exists():
             shutil.rmtree(output_path)
         tmp_path.rename(output_path)
+
+        if self.use_pyramids:
+            self._write_pyramids(group_name, ds, output_path)
+
+    def _compute_pyramid_factors(self, ny: int, nx: int) -> list:
+        """Auto-compute coarsening factors so the coarsest level >= pyramid_min_size."""
+        factors = []
+        f = 2
+        while min(ny // f, nx // f) >= self.pyramid_min_size:
+            factors.append(f)
+            f *= 2
+        return factors
+
+    def _write_pyramids(self, group_name: str, ds: xr.Dataset, zarr_path: Path) -> None:
+        """Generate and write a multiscale coarsened pyramid alongside the full-res store.
+
+        The pyramid is stored as ``<group>_pyramids.zarr`` next to ``<group>.zarr``.
+        Level keys follow the ndpyramid convention: '0' = factor 2, '1' = factor 4, etc.
+        """
+        try:
+            from ndpyramid import pyramid_coarsen
+        except ImportError:
+            logger.warning(
+                "ndpyramid is not installed — skipping pyramid generation. "
+                "Install with: pip install ndpyramid"
+            )
+            return
+
+        ny = ds.sizes.get("latitude", 0)
+        nx = ds.sizes.get("longitude", 0)
+
+        if ny < self.pyramid_min_size * 2 or nx < self.pyramid_min_size * 2:
+            logger.info("Grid too small for pyramids (%dx%d). Skipping.", ny, nx)
+            return
+
+        factors = self._compute_pyramid_factors(ny, nx)
+        if not factors:
+            logger.info("No pyramid levels needed for grid %dx%d.", ny, nx)
+            return
+
+        spatial_dims = [d for d in ["latitude", "longitude"] if d in ds.dims]
+        if not spatial_dims:
+            logger.warning("No spatial dims found — skipping pyramids for '%s'.", group_name)
+            return
+
+        pyr_path = zarr_path.parent / f"{group_name}_pyramids.zarr"
+        tmp_pyr = pyr_path.with_suffix(".zarr.tmp")
+        if tmp_pyr.exists():
+            shutil.rmtree(tmp_pyr)
+
+        print(
+            f"      [PYRAMIDS] Generating {len(factors)} level(s) "
+            f"(factors: {factors}) for '{group_name}'... ",
+            end="", flush=True,
+        )
+        t0 = time.perf_counter()
+        try:
+            pyr = pyramid_coarsen(ds, factors=factors, dims=spatial_dims, boundary="trim")
+            pyr.to_zarr(str(tmp_pyr))
+
+            if pyr_path.exists():
+                shutil.rmtree(pyr_path)
+            tmp_pyr.rename(pyr_path)
+
+            size_mb = sum(f.stat().st_size for f in pyr_path.rglob("*") if f.is_file()) / 1e6
+            print(f"Done in {time.perf_counter() - t0:.1f}s ({size_mb:.1f} MB)")
+            logger.info(
+                "Pyramids written to %s (%d levels, factors=%s)", pyr_path, len(factors), factors
+            )
+        except Exception as e:
+            print("FAILED")
+            logger.warning("Pyramid generation failed for '%s': %s", group_name, e)
+            if tmp_pyr.exists():
+                shutil.rmtree(tmp_pyr)

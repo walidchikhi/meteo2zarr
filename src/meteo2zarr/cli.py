@@ -47,6 +47,7 @@ def main() -> None:
     conv_parser.add_argument("--write-threads", type=int, default=4, help="Threads for writing Zarr store")
     conv_parser.add_argument("--dashboard-address", default="0.0.0.0:8787", help="Dask dashboard address (e.g. 0.0.0.0:8787)")
     conv_parser.add_argument("--pyramids", action="store_true", help="Generate multiscale pyramids (ndpyramid)")
+    conv_parser.add_argument("--pyramid-min-size", type=int, default=64, dest="pyramid_min_size", help="Minimum tile size at the coarsest pyramid level (default: 64 pixels).")
     conv_parser.add_argument("--dry-run", action="store_true", dest="dry_run", help="Preview what would be produced without writing any Zarr files.")
     conv_parser.add_argument("--qc", action="store_true", dest="run_qc", help="Run quality control checks on ingested fields after conversion.")
 
@@ -104,6 +105,7 @@ def main() -> None:
             write_threads=args.write_threads,
             dashboard_address=args.dashboard_address,
             use_pyramids=args.pyramids,
+            pyramid_min_size=args.pyramid_min_size,
             run_qc=args.run_qc,
         )
 

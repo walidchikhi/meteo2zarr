@@ -34,6 +34,7 @@ class NWPConverter:
         read_threads: int = 16,
         dashboard_address: str = "0.0.0.0:8787",
         use_pyramids: bool = False,
+        pyramid_min_size: int = 64,
         run_qc: bool = False,
     ) -> None:
         self.output_dir = Path(output_dir)
@@ -45,13 +46,18 @@ class NWPConverter:
         self.read_threads = read_threads
         self.dashboard_address = dashboard_address
         self.use_pyramids = use_pyramids
+        self.pyramid_min_size = pyramid_min_size
         self.run_qc = run_qc
 
         self.accum_processor = AccumulationProcessor(
             self.cfg.fa_defs.get("accumulations", {})
         )
         self.partitioner = ZarrGroupPartitioner(self.cfg)
-        self.writer = ZarrWriter(use_pyramids=self.use_pyramids, n_threads=self.write_threads)
+        self.writer = ZarrWriter(
+            use_pyramids=self.use_pyramids,
+            n_threads=self.write_threads,
+            pyramid_min_size=self.pyramid_min_size,
+        )
         self.qc_validator = QCValidator()
 
     def convert(
