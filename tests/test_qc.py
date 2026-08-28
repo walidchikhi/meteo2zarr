@@ -125,7 +125,7 @@ def test_dry_run_produces_no_zarr_files(tmp_path):
     from meteo2zarr.core.converter import NWPConverter
     arome_data = Path(__file__).parent / "data" / "arome"
 
-    conv = NWPConverter(output_dir=tmp_path, dask_workers=2, chunk_time=3)
+    conv = NWPConverter(output_dir=tmp_path, dask_workers=2, chunk_time=3, run_qc=True)
     ok = conv.convert(
         input_dir=arome_data,
         model="arome",
@@ -149,7 +149,7 @@ def test_dry_run_output_contains_preview(tmp_path, capsys):
     from meteo2zarr.core.converter import NWPConverter
     arome_data = Path(__file__).parent / "data" / "arome"
 
-    conv = NWPConverter(output_dir=tmp_path, dask_workers=2, chunk_time=3)
+    conv = NWPConverter(output_dir=tmp_path, dask_workers=2, chunk_time=3, run_qc=True)
     conv.convert(
         input_dir=arome_data,
         model="arome",

@@ -48,7 +48,7 @@ def main() -> None:
     conv_parser.add_argument("--dashboard-address", default="0.0.0.0:8787", help="Dask dashboard address (e.g. 0.0.0.0:8787)")
     conv_parser.add_argument("--pyramids", action="store_true", help="Generate multiscale pyramids (ndpyramid)")
     conv_parser.add_argument("--dry-run", action="store_true", dest="dry_run", help="Preview what would be produced without writing any Zarr files.")
-    conv_parser.add_argument("--no-qc", action="store_true", dest="no_qc", help="Skip quality control checks on ingested fields.")
+    conv_parser.add_argument("--qc", action="store_true", dest="run_qc", help="Run quality control checks on ingested fields after conversion.")
 
     # 2. What (inspect) subcommand 
     what_parser = subparsers.add_parser("what", help="Ask what's inside a Zarr resource (similar to epy_what)")
@@ -104,7 +104,7 @@ def main() -> None:
             write_threads=args.write_threads,
             dashboard_address=args.dashboard_address,
             use_pyramids=args.pyramids,
-            run_qc=not args.no_qc,
+            run_qc=args.run_qc,
         )
 
         ok = converter.convert(

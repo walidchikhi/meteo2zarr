@@ -34,7 +34,7 @@ class NWPConverter:
         read_threads: int = 16,
         dashboard_address: str = "0.0.0.0:8787",
         use_pyramids: bool = False,
-        run_qc: bool = True,
+        run_qc: bool = False,
     ) -> None:
         self.output_dir = Path(output_dir)
         self.cfg = ConfigLoader(config_dir)
