@@ -78,6 +78,13 @@ def main() -> None:
     plot_parser.add_argument("-O", "--outputfilename", dest="savefig", default=None, nargs="?", const=True, help="Save to specified filename or use standard default filename (zarrStore_subgroups_parameters_date_timestep.png) if flag is passed alone.")
     plot_parser.add_argument("--fd", "--figures_dpi", dest="fd", type=int, default=150, help="Resolution (DPI) of saved figure.")
 
+    # 4. QC subcommand
+    qc_parser = subparsers.add_parser("qc", help="Run Quality Control checks on an existing Zarr store")
+    qc_parser.add_argument("store", help="Path to the Zarr store or run directory to check.")
+    qc_parser.add_argument("-g", "--group", default=None, help="Check only a specific group (e.g. 'surface').")
+    qc_parser.add_argument("--nan-threshold", type=float, default=0.05, dest="nan_threshold",
+                           help="NaN fraction threshold for WARN (default: 0.05 = 5%%).")
+
     args = parser.parse_args()
 
     if args.command == "convert":
@@ -118,6 +125,16 @@ def main() -> None:
             stdout=args.stdout,
             verbose=args.verbose,
         )
+
+    elif args.command == "qc":
+        store = open_store(args.store)
+        reports = store.qc(
+            group=args.group,
+            nan_warn_threshold=args.nan_threshold,
+            print_report=True,
+        )
+        overall_ok = all(r.passed for r in reports.values())
+        sys.exit(0 if overall_ok else 1)
 
     elif args.command == "plot":
         store = open_store(args.store)

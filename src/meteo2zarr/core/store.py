@@ -11,6 +11,8 @@ import numpy as np
 import xarray as xr
 import zarr
 
+from meteo2zarr.processing.qc import QCReport, QCValidator
+
 logger = logging.getLogger("meteo2zarr.store")
 
 
@@ -216,7 +218,50 @@ class MeteoZarr:
                 return gname
         return ""
 
+    def qc(
+        self,
+        group: Optional[str] = None,
+        nan_warn_threshold: float = 0.05,
+        print_report: bool = True,
+    ) -> Dict[str, QCReport]:
+        """Run Quality Control checks on this Zarr store.
+
+        Args:
+            group: If provided, run QC only on that group. Otherwise all groups are checked.
+            nan_warn_threshold: Fraction (0-1) of NaN values that triggers a WARN.
+            print_report: Whether to print the formatted report to stdout.
+
+        Returns:
+            A dict mapping group name -> QCReport, one per group checked.
+        """
+        validator = QCValidator(nan_warn_threshold=nan_warn_threshold)
+        reports: Dict[str, QCReport] = {}
+
+        groups_to_check = (
+            {group: self.groups[group]} if (group and group in self.groups)
+            else self.groups
+        )
+        if not groups_to_check:
+            print("[QC] No groups found in this store.")
+            return reports
+
+        for gname, gds in groups_to_check.items():
+            print(f"\n[QC] Checking group: {gname} ({len(gds.data_vars)} variable(s))")
+            report = validator.validate(gds)
+            reports[gname] = report
+            if print_report:
+                QCValidator.print_report(report)
+
+        # Overall summary across all groups
+        total_pass = sum(r.n_pass for r in reports.values())
+        total_warn = sum(r.n_warn for r in reports.values())
+        total_fail = sum(r.n_fail for r in reports.values())
+        overall = "PASSED" if all(r.passed for r in reports.values()) else "FAILED"
+        print(f"[QC] Store-level summary: {total_pass} PASS | {total_warn} WARN | {total_fail} FAIL  ->  {overall}")
+        return reports
+
     def generate_default_filename(
+
         self,
         var_name: str,
         group: str,

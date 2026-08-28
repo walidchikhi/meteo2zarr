@@ -161,3 +161,47 @@ def test_dry_run_output_contains_preview(tmp_path, capsys):
     assert "[DRY-RUN]" in captured.out
     assert "PREVIEW" in captured.out
     assert "No files written" in captured.out
+
+
+# ---------------------------------------------------------------------------
+# Store-level QC test (on existing Zarr)
+# ---------------------------------------------------------------------------
+
+def test_qc_on_zarr_store(tmp_path):
+    """QC on a pre-written Zarr store should return reports without errors."""
+    import zarr
+    from meteo2zarr.core.store import MeteoZarr
+
+    # Write a minimal Zarr store with one variable
+    times = pd.date_range("2026-01-01", periods=3, freq="1h")
+    ds = xr.Dataset({"2t": (["time"], [15.0, 16.0, 17.0])}, coords={"time": times})
+    zarr_path = tmp_path / "surface.zarr"
+    ds.to_zarr(str(zarr_path), consolidated=True)
+
+    store = MeteoZarr(tmp_path)
+    reports = store.qc(print_report=True)
+
+    assert len(reports) > 0
+    for gname, report in reports.items():
+        assert isinstance(report, QCReport)
+        assert report.n_pass + report.n_warn + report.n_fail == len(report.results)
+
+
+def test_qc_on_zarr_store_exits_1_on_fail(tmp_path):
+    """QC on a store with all-NaN field should return a non-passing report."""
+    import zarr
+    from meteo2zarr.core.store import MeteoZarr
+
+    times = pd.date_range("2026-01-01", periods=3, freq="1h")
+    ds = xr.Dataset({
+        "2t":  (["time"], [15.0, 16.0, 17.0]),        # good
+        "bad": (["time"], [np.nan, np.nan, np.nan]),   # all NaN -> FAIL
+    }, coords={"time": times})
+    zarr_path = tmp_path / "surface.zarr"
+    ds.to_zarr(str(zarr_path), consolidated=True)
+
+    store = MeteoZarr(tmp_path)
+    reports = store.qc(print_report=False)
+
+    overall_ok = all(r.passed for r in reports.values())
+    assert overall_ok is False
