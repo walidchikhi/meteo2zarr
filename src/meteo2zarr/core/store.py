@@ -237,6 +237,29 @@ class MeteoZarr:
 
         return da
 
+    def _find_matching_uv(self, field: str, group: Optional[str] = None) -> Tuple[Optional[str], Optional[str]]:
+        """Find matching u and v component variable names for a scalar wind field."""
+        candidates = []
+        f_low = field.lower()
+        if "10" in f_low or f_low in ("wdir10", "ws10", "10wdir", "10ws"):
+            candidates.append(("10u", "10v"))
+            candidates.append(("u10", "v10"))
+
+        m_s = re.search(r"s\d{3}", f_low)
+        if m_s:
+            s_tag = m_s.group(0)
+            candidates.append((f"u_{s_tag}", f"v_{s_tag}"))
+            candidates.append((f"u{s_tag}", f"v{s_tag}"))
+
+        candidates.append(("u", "v"))
+        candidates.append(("10u", "10v"))
+
+        all_fields = self.listfields(group=group)
+        for u_cand, v_cand in candidates:
+            if u_cand in all_fields and v_cand in all_fields:
+                return u_cand, v_cand
+        return None, None
+
     def _resolve_group_for_field(self, var_name: str, group: Optional[str] = None) -> str:
         """Find the group name containing a given variable."""
         if group and group in self.groups:
@@ -372,10 +395,22 @@ class MeteoZarr:
         if not field and not is_wind_vector:
             raise ValueError("Either `field` or both `wu` and `wv` must be provided.")
 
+        overlay_vectors = kwargs.get("overlay_vectors", False) or ("wdir" in (field or "").lower())
+
         da_scalar = None
         da_u = None
         da_v = None
         resolved_group = group or ""
+
+        if field and overlay_vectors and not is_wind_vector:
+            auto_u, auto_v = self._find_matching_uv(field, group=group)
+            if auto_u and auto_v:
+                try:
+                    da_u = self.readfield(auto_u, timestep=timestep, group=group)
+                    da_v = self.readfield(auto_v, timestep=timestep, group=group)
+                    is_wind_vector = True
+                except Exception:
+                    pass
 
         if is_wind_vector:
             da_u = self.readfield(wu, timestep=timestep, group=group)

@@ -134,6 +134,17 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         </div>
 
         <div>
+          <label>Wind Overlay (Barbs / Vectors)</label>
+          <select id="vector-select" onchange="renderCurrentField()">
+            <option value="auto">Auto (Barbs for Wind fields)</option>
+            <option value="barbs">Barbules (Wind Barbs)</option>
+            <option value="quiver">Flèches (Wind Quiver)</option>
+            <option value="streamplot">Lignes de courant (Streamlines)</option>
+            <option value="none">Désactivé (No vectors)</option>
+          </select>
+        </div>
+
+        <div>
           <label>Search Variable</label>
           <input type="text" id="var-search" placeholder="Filter variables..." oninput="filterVariables()">
         </div>
@@ -330,7 +341,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const method = document.getElementById('method-select').value;
       const title = document.getElementById('custom-title').value.trim();
 
-      let url = `/api/render?group=${encodeURIComponent(selectedGroup)}&field=${encodeURIComponent(selectedField)}&timestep=${currentTimestep}&cmap=${encodeURIComponent(cmap)}&method=${encodeURIComponent(method)}&format=${format}`;
+      const vectors = document.getElementById('vector-select') ? document.getElementById('vector-select').value : 'auto';
+      let url = `/api/render?group=${encodeURIComponent(selectedGroup)}&field=${encodeURIComponent(selectedField)}&timestep=${currentTimestep}&cmap=${encodeURIComponent(cmap)}&method=${encodeURIComponent(method)}&vectors=${encodeURIComponent(vectors)}&format=${format}`;
       if (title) url += `&title=${encodeURIComponent(title)}`;
       return url;
     }
@@ -491,6 +503,17 @@ class ZarrExplorerHandler(BaseHTTPRequestHandler):
             method = params.get("method", ["pcolormesh"])[0]
             title = params.get("title", [None])[0]
             fmt = params.get("format", ["png"])[0].lower()
+            vectors = params.get("vectors", ["auto"])[0]
+
+            overlay_vectors = False
+            vec_method = "barbs"
+            if vectors == "auto":
+                overlay_vectors = "wdir" in (field or "").lower() or "wind" in (field or "").lower()
+            elif vectors in ("barbs", "quiver", "streamplot"):
+                overlay_vectors = True
+                vec_method = vectors
+            elif vectors == "none":
+                overlay_vectors = False
 
             if fmt not in ("png", "pdf"):
                 fmt = "png"
@@ -513,6 +536,8 @@ class ZarrExplorerHandler(BaseHTTPRequestHandler):
                     colormap=cmap,
                     plot_method=method,
                     title=title,
+                    vector_plot_method=vec_method,
+                    overlay_vectors=overlay_vectors,
                     savefig=buf,
                     format=fmt,
                     figsize=(11, 8),
