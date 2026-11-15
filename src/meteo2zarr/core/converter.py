@@ -6,13 +6,14 @@ import shutil
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple, Union
 import numpy as np
 import pandas as pd
 import xarray as xr
 
 from meteo2zarr.config import ConfigLoader
 from meteo2zarr.core.dask_cluster import DaskClusterManager
+from meteo2zarr.core.geometry import crop_spatial_subdomain, parse_bounding_box
 from meteo2zarr.io import FAReader, GRIBReader, list_and_classify_files
 from meteo2zarr.io.writer import ZarrGroupPartitioner, ZarrWriter
 from meteo2zarr.processing.accumulations import AccumulationProcessor
@@ -70,6 +71,7 @@ class NWPConverter:
         fmt: Optional[str] = None,
         dt_hours: float = 1.0,
         dry_run: bool = False,
+        crop_bbox: Optional[Tuple[float, float, float, float] | str] = None,
         input_dir: Optional[str | Path] = None,
     ) -> bool:
         """Run complete conversion workflow for a given model run or single file.
@@ -82,6 +84,8 @@ class NWPConverter:
             dt_hours: Timestep delta in hours (used for decumulation).
             dry_run: If True, inspect and preview what would be produced
                      without writing any Zarr files to disk.
+            crop_bbox: Optional spatial bounding box (lat_min, lat_max, lon_min, lon_max)
+                       to crop dataset before storing into Zarr.
             input_dir: Backward-compatible alias for input_target.
         """
         target = input_target if input_target is not None else input_dir
@@ -91,6 +95,8 @@ class NWPConverter:
 
         if run_date is None:
             run_date = datetime.now()
+
+        parsed_bbox = parse_bounding_box(crop_bbox) if crop_bbox is not None else None
 
         input_path = Path(target)
         if not input_path.exists():
@@ -106,6 +112,8 @@ class NWPConverter:
         print("=" * 65)
         print(f"{mode_label}METEO2ZARR CONVERSION: {model.upper()} (Run: {run_date.strftime('%Y-%m-%d %H:00 UTC')})")
         print(f"{mode_label}Format: {detected_fmt.upper()} | Total Files: {len(files)} | Output: {self.output_dir}")
+        if parsed_bbox:
+            print(f"{mode_label}Crop Subdomain: Lat [{parsed_bbox[0]:.2f}, {parsed_bbox[1]:.2f}] | Lon [{parsed_bbox[2]:.2f}, {parsed_bbox[3]:.2f}]")
         print("=" * 65)
 
         if len(files) > 1 and detected_fmt == "grib":
@@ -115,6 +123,7 @@ class NWPConverter:
                 run_date=run_date,
                 dt_hours=dt_hours,
                 dry_run=dry_run,
+                crop_bbox=parsed_bbox,
             )
 
         t_total_start = time.perf_counter()
@@ -124,6 +133,12 @@ class NWPConverter:
             if ds is None or len(ds.data_vars) == 0:
                 print("[ERROR] No variables were ingested.")
                 return False
+
+            # Crop subdomain if requested
+            if parsed_bbox is not None:
+                ds = crop_spatial_subdomain(ds, parsed_bbox)
+                grid_desc = f"{len(ds.latitude)} latitudes x {len(ds.longitude)} longitudes" if "latitude" in ds.coords and ds.latitude.ndim == 1 else "subdomain"
+                print(f"   [OK] Cropped dataset to subdomain -> {grid_desc}")
 
             # 2. Apply Meteorological Transformations (Decumulation & Sliding Windows)
             print(f"\n[3/4] Calculating precipitation decumulations and derived fields...")
@@ -266,6 +281,7 @@ class NWPConverter:
         run_date: datetime,
         dt_hours: float = 1.0,
         dry_run: bool = False,
+        crop_bbox: Optional[Tuple[float, float, float, float]] = None,
     ) -> bool:
         """Convert a multi-file GRIB dataset using memory-bounded streaming ingestion."""
         t_total_start = time.perf_counter()
@@ -278,6 +294,8 @@ class NWPConverter:
             if sample_ds is None:
                 print("[ERROR] Failed to read sample GRIB file for dry run.")
                 return False
+            if crop_bbox is not None:
+                sample_ds = crop_spatial_subdomain(sample_ds, crop_bbox)
             grouped = self.partitioner.partition(sample_ds)
             self._print_dry_run_summary(sample_ds, grouped, "grib", files)
             print("\n[DRY-RUN] No files written. Remove --dry-run to execute.\n")
@@ -305,6 +323,10 @@ class NWPConverter:
             if ds_t is None or len(ds_t.data_vars) == 0:
                 logger.warning("Empty or unreadable GRIB step: %s", fp.name)
                 continue
+
+            # Crop subdomain immediately to minimize memory footprint
+            if crop_bbox is not None:
+                ds_t = crop_spatial_subdomain(ds_t, crop_bbox)
 
             current_time = pd.Timestamp(ds_t.time.values[0])
 

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from meteo2zarr import __version__
 from meteo2zarr.core.converter import NWPConverter
+from meteo2zarr.core.geometry import parse_bounding_box
 from meteo2zarr.core.store import open as open_store
 
 logging.basicConfig(
@@ -51,6 +52,12 @@ def main() -> None:
     conv_parser.add_argument("--pyramid-min-size", type=int, default=64, dest="pyramid_min_size", help="Minimum tile size at the coarsest pyramid level (default: 64 pixels).")
     conv_parser.add_argument("--dry-run", action="store_true", dest="dry_run", help="Preview what would be produced without writing any Zarr files.")
     conv_parser.add_argument("--qc", action="store_true", dest="run_qc", help="Run quality control checks on ingested fields after conversion.")
+    conv_parser.add_argument(
+        "--crop", "--bbox", "--subdomain",
+        dest="crop_bbox",
+        default=None,
+        help="Crop to a spatial bounding box. Format: 'latmin,latmax,lonmin,lonmax' or 'lonmin=-5, lonmax=10, latmin=30, latmax=45'.",
+    )
 
     # 2. What (inspect) subcommand 
     what_parser = subparsers.add_parser("what", help="Ask what's inside a Zarr resource (similar to epy_what)")
@@ -131,6 +138,14 @@ def main() -> None:
             logger.error("Either --input or --file must be specified.")
             sys.exit(1)
 
+        crop_bbox = None
+        if args.crop_bbox:
+            try:
+                crop_bbox = parse_bounding_box(args.crop_bbox)
+            except ValueError as err:
+                logger.error("Invalid --crop/--bbox argument: %s", err)
+                sys.exit(1)
+
         ok = converter.convert(
             input_target=input_target,
             model=args.model,
@@ -138,6 +153,7 @@ def main() -> None:
             fmt=args.fmt,
             dt_hours=args.dt_hours,
             dry_run=args.dry_run,
+            crop_bbox=crop_bbox,
         )
         sys.exit(0 if ok else 1)
 
