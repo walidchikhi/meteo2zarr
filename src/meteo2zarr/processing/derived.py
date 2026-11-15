@@ -46,4 +46,10 @@ def apply_unit_formula(da: xr.DataArray, formula: str) -> xr.DataArray:
         res.attrs.update(da.attrs)
         res.attrs["unit"] = "%"
         return res
+    elif f in ("m2mm", "mult1000", "m_to_mm", "m2kgm2", "kgm2_to_mm", "kgm2tomm"):
+        res = da * 1000.0
+        res.attrs.update(da.attrs)
+        res.attrs["unit"] = "mm"
+        res.attrs["units"] = "mm"
+        return res
     return da

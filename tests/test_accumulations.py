@@ -71,3 +71,15 @@ def test_unit_formulas():
     t_kelvin = xr.DataArray(np.array([273.15, 300.15]))
     t_celsius = apply_unit_formula(t_kelvin, "k2c")
     np.testing.assert_allclose(t_celsius.values, [0.0, 27.0])
+
+    # Test m to mm conversion (multiply by 1000)
+    precip_m = xr.DataArray(np.array([0.0, 0.0025, 0.012]), attrs={"units": "m"})
+    precip_mm = apply_unit_formula(precip_m, "m2mm")
+    np.testing.assert_allclose(precip_mm.values, [0.0, 2.5, 12.0])
+    assert precip_mm.attrs.get("unit") == "mm"
+    assert precip_mm.attrs.get("units") == "mm"
+
+    # Test alias mult1000
+    precip_mm2 = apply_unit_formula(precip_m, "mult1000")
+    np.testing.assert_allclose(precip_mm2.values, [0.0, 2.5, 12.0])
+    assert precip_mm2.attrs.get("units") == "mm"

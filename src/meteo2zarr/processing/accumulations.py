@@ -97,7 +97,7 @@ class AccumulationProcessor:
                     tgt_id = f"{v}_{hours}h"
                     da_tgt = diff.rename(tgt_id)
                     da_tgt.attrs.update({
-                        "units": "kg m-2",
+                        "units": src.attrs.get("units", "mm"),
                         "long_name": f"{hours}h Accumulated Precipitation",
                         "shortname": src_var,
                         "level_type": src.attrs.get("level_type", "surface"),

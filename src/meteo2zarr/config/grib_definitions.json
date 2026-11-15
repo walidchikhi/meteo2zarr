@@ -150,70 +150,70 @@
         },
         "tp": {
             "shortname": "tp",
-            "unit": "kg m-2",
-            "formula": "acc",
+            "unit": "mm",
+            "formula": "m2mm",
             "desc": "Total Precipitation",
             "grib1_param": "61",
             "grib2_key": "0.1.52"
         },
         "twatp": {
             "shortname": "tp",
-            "unit": "kg m-2",
-            "formula": "acc",
+            "unit": "mm",
+            "formula": "m2mm",
             "desc": "Total Precipitation (Water)",
             "grib2_key": "0.1.52"
         },
         "sf": {
             "shortname": "tsnowp",
-            "unit": "kg m-2",
-            "formula": "acc",
+            "unit": "mm",
+            "formula": "m2mm",
             "desc": "Snowfall",
             "grib2_key": "0.1.53"
         },
         "tsnowp": {
             "shortname": "tsnowp",
-            "unit": "kg m-2",
-            "formula": "acc",
+            "unit": "mm",
+            "formula": "m2mm",
             "desc": "Total Snowfall (Water)",
             "grib2_key": "0.1.53"
         },
         "snol": {
             "shortname": "tsnowp_gec",
-            "unit": "kg m-2",
-            "formula": "acc",
+            "unit": "mm",
+            "formula": "m2mm",
             "desc": "Large Scale Snowfall",
             "grib2_key": "0.1.56"
         },
         "snoc": {
             "shortname": "tsnowp_con",
-            "unit": "kg m-2",
-            "formula": "acc",
+            "unit": "mm",
+            "formula": "m2mm",
             "desc": "Convective Snowfall",
             "grib2_key": "0.1.55"
         },
         "lsp": {
             "shortname": "twatp_gec",
-            "unit": "kg m-2",
-            "formula": "acc",
+            "unit": "mm",
+            "formula": "m2mm",
             "desc": "Large Scale Precipitation"
         },
         "cp": {
             "shortname": "twatp_con",
-            "unit": "kg m-2",
-            "formula": "acc",
+            "unit": "mm",
+            "formula": "m2mm",
             "desc": "Convective Precipitation"
         },
         "lswp": {
             "shortname": "twatp_gec",
-            "unit": "kg m-2",
-            "formula": "acc",
+            "unit": "mm",
+            "formula": "m2mm",
             "desc": "Large Scale Water Precipitation",
             "grib2_key": "0.1.47"
         },
         "cwp": {
             "shortname": "twatp_con",
-            "unit": "kg m-2",
-            "formula": "acc",
+            "unit": "mm",
+            "formula": "m2mm",
             "desc": "Convective Water Precipitation",
             "grib2_key": "0.1.48"
         },
@@ -246,8 +246,8 @@
         },
         "snom": {
             "shortname": "tsnowp",
-            "unit": "m",
-            "formula": "acc",
+            "unit": "mm",
+            "formula": "m2mm",
             "desc": "Snow Depth"
         },
         "vis": {

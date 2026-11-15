@@ -320,7 +320,7 @@ class NWPConverter:
                             coords=sample_ds[pvar].coords,
                             name=tgt_name,
                             attrs={
-                                "units": "kg m-2",
+                                "units": "mm",
                                 "long_name": f"{win_h}h Accumulated {pvar}",
                                 "shortname": pvar,
                                 "level_type": "surface",
@@ -394,7 +394,7 @@ class NWPConverter:
                                 coords=ds_t.coords,
                                 name=tgt_name,
                                 attrs={
-                                    "units": "kg m-2",
+                                    "units": "mm",
                                     "long_name": f"{win_h}h Accumulated {pvar}",
                                     "shortname": pvar,
                                     "level_type": "surface",
