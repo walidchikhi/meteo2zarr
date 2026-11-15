@@ -209,6 +209,30 @@ class QCValidator:
         return QCFieldResult(variable=name, status=status, issues=issues, stats=stats)
 
     @staticmethod
+    def check_zarr_dimension_consistency(zarr_path: Path) -> List[str]:
+        """Verify that all variables in a Zarr store have matching dimension lengths."""
+        import zarr
+        issues = []
+        try:
+            root = zarr.open_group(str(zarr_path), mode="r")
+            if "time" in root:
+                t_len = root["time"].shape[0]
+                for k in root.array_keys():
+                    if k in ("time", "latitude", "longitude", "x", "y"):
+                        continue
+                    arr = root[k]
+                    dims = arr.attrs.get("_ARRAY_DIMENSIONS", [])
+                    if (dims and dims[0] == "time") or (arr.ndim >= 2 and arr.shape[0] != t_len):
+                        if arr.shape[0] != t_len:
+                            issues.append(
+                                f"Variable '{k}' has conflicting size for dimension 'time': "
+                                f"length {arr.shape[0]} vs expected {t_len}."
+                            )
+        except Exception as e:
+            issues.append(f"Could not inspect Zarr store {zarr_path}: {e}")
+        return issues
+
+    @staticmethod
     def print_report(report: QCReport) -> None:
         """Print a formatted QC report to stdout."""
         sep = "=" * 60

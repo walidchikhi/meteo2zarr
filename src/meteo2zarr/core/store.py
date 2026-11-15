@@ -69,6 +69,7 @@ class MeteoZarr:
 
         # Case 2: Multi-folder store directory (e.g. surface.zarr, alt_pressure.zarr)
         if not self.groups:
+            from meteo2zarr.io.writer import ZarrWriter
             zarr_folders = sorted(list(self.path.glob("*.zarr")))
             for zf in zarr_folders:
                 try:
@@ -76,8 +77,15 @@ class MeteoZarr:
                 except Exception:
                     try:
                         self.groups[zf.stem] = xr.open_zarr(str(zf), consolidated=False)
-                    except Exception:
-                        pass
+                    except Exception as err:
+                        if "conflicting sizes for dimension" in str(err):
+                            logger.info("Attempting auto-repair for dimension mismatch on %s", zf.name)
+                            ZarrWriter.repair_dimension_consistency(zf)
+                            try:
+                                zarr.consolidate_metadata(str(zf))
+                                self.groups[zf.stem] = xr.open_zarr(str(zf), consolidated=True)
+                            except Exception:
+                                self.groups[zf.stem] = xr.open_zarr(str(zf), consolidated=False)
 
         # Case 3: Fallback standard open
         if not self.groups:
@@ -85,7 +93,19 @@ class MeteoZarr:
                 ds = xr.open_zarr(str(self.path), consolidated=False)
                 self.groups[self.path.stem] = ds
             except Exception as e:
-                raise ValueError(f"Could not open valid Zarr store at: {self.path} (error: {e})")
+                if "conflicting sizes for dimension" in str(e):
+                    from meteo2zarr.io.writer import ZarrWriter
+                    logger.info("Attempting auto-repair for dimension mismatch on %s", self.path.name)
+                    ZarrWriter.repair_dimension_consistency(self.path)
+                    try:
+                        zarr.consolidate_metadata(str(self.path))
+                        ds = xr.open_zarr(str(self.path), consolidated=True)
+                        self.groups[self.path.stem] = ds
+                    except Exception:
+                        ds = xr.open_zarr(str(self.path), consolidated=False)
+                        self.groups[self.path.stem] = ds
+                else:
+                    raise ValueError(f"Could not open valid Zarr store at: {self.path} (error: {e})")
 
     def what(
         self,

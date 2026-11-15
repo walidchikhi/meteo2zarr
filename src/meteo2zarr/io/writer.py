@@ -194,6 +194,48 @@ class ZarrWriter:
                 consolidated=False,
             )
         else:
+            # Synchronize variables with existing store to guarantee dimension consistency
+            try:
+                root = zarr.open_group(str(output_path), mode="r+")
+                if "time" in root:
+                    t_len = root["time"].shape[0]
+
+                    # 1. Any variable currently in ds that was not in the store:
+                    # Initialize past history with NaNs so its time length matches t_len
+                    for v in list(ds.data_vars):
+                        if v not in root:
+                            spatial_shape = ds[v].shape[1:]
+                            chunks = (1,) + tuple(min(256, s) for s in spatial_shape)
+                            arr = root.create_dataset(
+                                v,
+                                shape=(t_len,) + spatial_shape,
+                                chunks=chunks,
+                                dtype=str(ds[v].dtype),
+                                fill_value=np.nan,
+                                compressor=COMPRESSOR,
+                            )
+                            arr.attrs.update(ds[v].attrs)
+                            arr.attrs["_ARRAY_DIMENSIONS"] = list(ds[v].dims)
+
+                    # 2. Any variable in the store that is missing in ds for this step:
+                    # Pad ds with NaN for this step so all arrays append in lockstep
+                    if len(ds.data_vars) > 0:
+                        ref_var = next(iter(ds.data_vars.values()))
+                        ref_spatial_shape = ref_var.shape[1:]
+                        for v in root.array_keys():
+                            if v not in ds.data_vars and v not in ("time", "latitude", "longitude", "x", "y"):
+                                nan_arr = np.full((1,) + ref_spatial_shape, np.nan, dtype=np.float32)
+                                da_nan = xr.DataArray(
+                                    nan_arr,
+                                    dims=ref_var.dims,
+                                    coords=ds.coords,
+                                    attrs=dict(root[v].attrs),
+                                )
+                                da_nan.attrs.pop("_ARRAY_DIMENSIONS", None)
+                                ds[v] = da_nan
+            except Exception as e:
+                logger.warning("Dimension synchronization check on %s: %s", output_path, e)
+
             ds.to_zarr(
                 str(output_path),
                 append_dim="time",
@@ -201,11 +243,40 @@ class ZarrWriter:
             )
         return output_path
 
+    @staticmethod
+    def repair_dimension_consistency(zarr_path: Path) -> bool:
+        """Inspect and fix any dimension length discrepancies along 'time' across all variables."""
+        try:
+            root = zarr.open_group(str(zarr_path), mode="r+")
+            if "time" not in root:
+                return True
+            t_len = root["time"].shape[0]
+            repaired = False
+            for k in list(root.array_keys()):
+                if k in ("time", "latitude", "longitude", "x", "y"):
+                    continue
+                arr = root[k]
+                dims = arr.attrs.get("_ARRAY_DIMENSIONS", [])
+                if (dims and dims[0] == "time") or (arr.ndim >= 2 and arr.shape[0] != t_len):
+                    if arr.shape[0] != t_len:
+                        logger.warning(
+                            "Dimension mismatch in %s: variable '%s' has time length %d vs expected %d. Auto-resizing with NaNs.",
+                            zarr_path.name, k, arr.shape[0], t_len,
+                        )
+                        new_shape = (t_len,) + arr.shape[1:]
+                        arr.resize(*new_shape)
+                        repaired = True
+            return repaired
+        except Exception as e:
+            logger.error("Failed to repair dimension consistency on %s: %s", zarr_path, e)
+            return False
+
     def finalize_groups(self, run_dir: Path, group_names: List[str]) -> None:
         """Consolidate metadata and optionally compute multi-scale pyramids for all groups."""
         for gname in group_names:
             output_path = run_dir / f"{gname}.zarr"
             if output_path.exists():
+                self.repair_dimension_consistency(output_path)
                 try:
                     zarr.consolidate_metadata(str(output_path))
                 except Exception as e:
