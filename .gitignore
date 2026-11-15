@@ -76,6 +76,8 @@ docs/build/
 output_*/
 tmp/
 scratch/
+/*.grib
+/*.grib2
 
 # IDE and OS files
 .vscode/

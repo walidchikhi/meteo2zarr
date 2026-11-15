@@ -274,6 +274,76 @@
             "unit": "m s-1",
             "formula": "None",
             "desc": "Wind Gust"
+        },
+        "10fg": {
+            "shortname": "10fg",
+            "unit": "m s-1",
+            "formula": "None",
+            "desc": "10m Wind Gust",
+            "grib2_key": "0.2.22"
+        },
+        "2d": {
+            "shortname": "2d",
+            "unit": "Celsius",
+            "formula": "k2c",
+            "desc": "2m Dewpoint Temperature",
+            "grib2_key": "0.0.6"
+        },
+        "100u": {
+            "shortname": "100u",
+            "unit": "m s-1",
+            "formula": "None",
+            "desc": "100m U-wind component",
+            "grib2_key": "0.2.2"
+        },
+        "100v": {
+            "shortname": "100v",
+            "unit": "m s-1",
+            "formula": "None",
+            "desc": "100m V-wind component",
+            "grib2_key": "0.2.3"
+        },
+        "skt": {
+            "shortname": "skt",
+            "unit": "Celsius",
+            "formula": "k2c",
+            "desc": "Skin Temperature",
+            "grib2_key": "0.0.17"
+        },
+        "tcwv": {
+            "shortname": "tcwv",
+            "unit": "kg m-2",
+            "formula": "None",
+            "desc": "Total Column Water Vapour",
+            "grib2_key": "0.1.64"
+        },
+        "tprate": {
+            "shortname": "tprate",
+            "unit": "kg m-2 s-1",
+            "formula": "None",
+            "desc": "Total Precipitation Rate",
+            "grib2_key": "0.1.52"
+        },
+        "mx2t3": {
+            "shortname": "mx2t3",
+            "unit": "Celsius",
+            "formula": "k2c",
+            "desc": "Maximum 2m Temperature (last 3h)",
+            "grib2_key": "0.0.0"
+        },
+        "mn2t3": {
+            "shortname": "mn2t3",
+            "unit": "Celsius",
+            "formula": "k2c",
+            "desc": "Minimum 2m Temperature (last 3h)",
+            "grib2_key": "0.0.0"
+        },
+        "mucape": {
+            "shortname": "mucape",
+            "unit": "J kg-1",
+            "formula": "None",
+            "desc": "Most-Unstable CAPE",
+            "grib2_key": "0.7.6"
         }
     },
     "level_type_map": {

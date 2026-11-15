@@ -84,3 +84,25 @@ def test_grib_real_conversion_and_math_zero_diff(tmp_path):
     fig, ax = store.plot(wu="10u", wv="10v", timestep=3, savefig=out_wind, use_cartopy=True)
     assert out_wind.exists()
     assert out_wind.stat().st_size > 0
+
+
+@pytest.mark.skipif(not HAS_ECCODES, reason="eccodes required for GRIB tests")
+def test_ifs_surface_grib2_complete_conversion():
+    """Verify that ifs_0p1_20261115_00z_060h_sfc.grib2 has 100% of its variables decoded."""
+    from meteo2zarr.io.grib import GRIBReader
+
+    grib_file = Path("ifs_0p1_20261115_00z_060h_sfc.grib2")
+    if not grib_file.exists():
+        pytest.skip("IFS sample file not present in workspace")
+
+    reader = GRIBReader()
+    ds = reader.read_one(grib_file)
+    assert ds is not None
+    assert len(ds.data_vars) == 19
+    expected_vars = {
+        "100u", "100v", "10fg", "10u", "10v", "2d", "2t", "mn2t3", "mucape",
+        "mx2t3", "prmsl", "ps", "ptype", "skt", "tcwv", "tp", "tprate",
+        "tsnowp", "twatp_con",
+    }
+    assert set(ds.data_vars.keys()) == expected_vars
+
