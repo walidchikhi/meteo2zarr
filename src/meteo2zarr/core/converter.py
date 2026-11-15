@@ -296,6 +296,41 @@ class NWPConverter:
                 return False
             if crop_bbox is not None:
                 sample_ds = crop_spatial_subdomain(sample_ds, crop_bbox)
+
+            # Anticipate derived wind and sliding accumulation groups for preview
+            u100_var = "u_h100" if "u_h100" in sample_ds.data_vars else ("100u" if "100u" in sample_ds.data_vars else None)
+            v100_var = "v_h100" if "v_h100" in sample_ds.data_vars else ("100v" if "100v" in sample_ds.data_vars else None)
+            if u100_var and v100_var:
+                ws_key = "ws_h100" if u100_var == "u_h100" else "ws100"
+                wdir_key = "wdir_h100" if u100_var == "u_h100" else "wdir100"
+                sample_ds[ws_key] = sample_ds[u100_var].copy()
+                sample_ds[ws_key].attrs.update({"units": "m s-1", "long_name": "100m Wind Speed", "level_type": "height", "level": 100.0})
+                sample_ds[wdir_key] = sample_ds[u100_var].copy()
+                sample_ds[wdir_key].attrs.update({"units": "degree", "long_name": "100m Wind Direction", "level_type": "height", "level": 100.0})
+
+            precip_sources = ["tp", "tsnowp", "twatp_con", "twatp_gec"]
+            accum_windows = [3, 6, 12, 24]
+            for pvar in precip_sources:
+                if pvar in sample_ds.data_vars:
+                    for win_h in accum_windows:
+                        tgt_name = f"{pvar}_{win_h}h"
+                        da_mock = xr.DataArray(
+                            sample_ds[pvar].data,
+                            dims=sample_ds[pvar].dims,
+                            coords=sample_ds[pvar].coords,
+                            name=tgt_name,
+                            attrs={
+                                "units": "kg m-2",
+                                "long_name": f"{win_h}h Accumulated {pvar}",
+                                "shortname": pvar,
+                                "level_type": "surface",
+                                "level": 0.0,
+                                "acc_hours": win_h,
+                                "dt_hours": dt_hours,
+                            },
+                        )
+                        sample_ds[tgt_name] = da_mock
+
             grouped = self.partitioner.partition(sample_ds)
             self._print_dry_run_summary(sample_ds, grouped, "grib", files)
             print("\n[DRY-RUN] No files written. Remove --dry-run to execute.\n")
