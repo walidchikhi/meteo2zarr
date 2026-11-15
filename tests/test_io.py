@@ -41,6 +41,13 @@ def test_fa_meta_resolver():
     assert meta_wind is not None
     assert meta_wind["shortname"] in ("u10", "10u")
 
+    # Test P00000 (1000 hPa isobaric level)
+    meta_p1000 = resolver.resolve("P00000TEMPERATUR")
+    assert meta_p1000 is not None
+    assert meta_p1000["level_type"] == "isobaric"
+    assert meta_p1000["level_value"] == 1000.0
+    assert meta_p1000["shortname"] == "t"
+
 
 def test_list_and_classify_single_file(tmp_path):
     """list_and_classify_files should support passing a single file path directly."""

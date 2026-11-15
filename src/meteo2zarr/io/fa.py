@@ -80,7 +80,11 @@ class FAMetaResolver:
             info = self.levels[prefix]
             m = re.match(rf"{prefix}(\d+)(.*)", fa_id)
             if m:
-                val = int(m.group(1)) * info.get("factor", 1)
+                raw_val = int(m.group(1))
+                if prefix == "P" and raw_val == 0:
+                    val = 1000.0  # Convention FA: 100000 Pa (1000 hPa) is truncated to P00000 on 5 digits
+                else:
+                    val = raw_val * info.get("factor", 1)
                 return info["type"], val, m.group(2)
             if prefix in ("CLS", "SURF"):
                 suffix = fa_id[len(prefix):]
