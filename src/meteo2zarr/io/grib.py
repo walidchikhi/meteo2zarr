@@ -36,7 +36,11 @@ class GRIBReader(BaseNWPReader):
         }
 
     def read_one(self, file_path: Path) -> Optional[xr.Dataset]:
-        return self.read_all([file_path])
+        try:
+            return self.read_all([file_path])
+        except Exception as e:
+            logger.error("Error reading GRIB file %s: %s", file_path.name, e)
+            return None
 
     def read_all(self, files: List[Path], n_threads: int = 8) -> Optional[xr.Dataset]:
         try:
@@ -63,11 +67,21 @@ class GRIBReader(BaseNWPReader):
             logger.warning("Failed to open %s: %s", fpath.name, e)
             return
 
+        n_msg = 0
         try:
             while True:
-                msg = eccodes.codes_grib_new_from_file(f)
+                try:
+                    msg = eccodes.codes_grib_new_from_file(f)
+                except Exception as e:
+                    logger.warning(
+                        "Premature EOF or corrupted message in %s after %d messages: %s. Continuing with valid messages read.",
+                        fpath.name, n_msg, e,
+                    )
+                    break
+
                 if msg is None:
                     break
+                n_msg += 1
                 try:
                     self._process_message(msg, buckets)
                 finally:

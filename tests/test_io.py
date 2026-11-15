@@ -130,3 +130,17 @@ def test_fa_meta_resolver_model_level_fallback():
     assert meta3["shortname"] == "rayt_sol_cl"
     assert meta3["level_type"] == "model_level"
     assert meta3["level_value"] == 41
+
+
+def test_grib_reader_handles_truncated_file(tmp_path):
+    """GRIBReader should not crash on a truncated GRIB file and should return what it could read or None."""
+    from meteo2zarr.io.grib import GRIBReader
+
+    # Create a corrupted/truncated file
+    corrupt_file = tmp_path / "corrupt.grib2"
+    corrupt_file.write_bytes(b"GRIB\x00\x00\x00\x02" + b"\x00" * 100)
+
+    reader = GRIBReader()
+    # Must not raise PrematureEndOfFileError or unhandled exception
+    res = reader.read_one(corrupt_file)
+    assert res is None or len(res.data_vars) == 0

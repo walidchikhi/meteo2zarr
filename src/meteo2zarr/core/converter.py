@@ -354,9 +354,14 @@ class NWPConverter:
         t0 = time.perf_counter()
 
         for idx, fp in enumerate(files):
-            ds_t = reader.read_one(fp)
+            try:
+                ds_t = reader.read_one(fp)
+            except Exception as err:
+                logger.error("Failed to read GRIB file %s: %s. Skipping step.", fp.name, err)
+                continue
+
             if ds_t is None or len(ds_t.data_vars) == 0:
-                logger.warning("Empty or unreadable GRIB step: %s", fp.name)
+                logger.warning("Empty or unreadable GRIB step: %s. Skipping step.", fp.name)
                 continue
 
             # Crop subdomain immediately to minimize memory footprint

@@ -72,7 +72,12 @@ def list_and_classify_files(input_path: Path, explicit_fmt: Optional[str] = None
     if path.is_file():
         all_files = [path]
     else:
-        all_files = sorted([p for p in path.iterdir() if p.is_file()])
+        all_files = sorted([
+            p for p in path.iterdir()
+            if p.is_file()
+            and not p.name.startswith(".")
+            and not p.name.endswith((".part", ".crdownload", ".tmp", ".download", ".aria2"))
+        ])
 
     if not all_files:
         return "none", []
