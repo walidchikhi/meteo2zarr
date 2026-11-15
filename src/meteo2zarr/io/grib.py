@@ -24,6 +24,7 @@ class GRIBReader(BaseNWPReader):
         self.g1_map = self.cfg.grib_defs.get("grib1_keys", {})
         self.g2_map = self.cfg.grib_defs.get("grib2_keys", {})
         self.skip_sn = set(self.cfg.grib_defs.get("skip_shortnames", []))
+        self._coord_cache: Dict[tuple, tuple] = {}
         self.ltype_map = {
             "isobaricInhPa": "isobaric",
             "heightAboveGround": "height",
@@ -136,16 +137,24 @@ class GRIBReader(BaseNWPReader):
             values = eccodes.codes_get_values(msg).astype(np.float32)
             ni = eccodes.codes_get(msg, "Ni", ktype=int)
             nj = eccodes.codes_get(msg, "Nj", ktype=int)
-            lats_flat = eccodes.codes_get_array(msg, "latitudes")
-            lons_flat = eccodes.codes_get_array(msg, "longitudes")
             arr = values.reshape(nj, ni)
-            lats_2d = lats_flat.reshape(nj, ni)
-            lons_2d = lons_flat.reshape(nj, ni)
         except Exception:
             return
 
-        lat_1d = lats_2d[:, 0]
-        lon_1d = lons_2d[0, :]
+        grid_key = (nj, ni)
+        if grid_key in self._coord_cache:
+            lat_1d, lon_1d = self._coord_cache[grid_key]
+        else:
+            try:
+                lats_flat = eccodes.codes_get_array(msg, "latitudes")
+                lons_flat = eccodes.codes_get_array(msg, "longitudes")
+                lats_2d = lats_flat.reshape(nj, ni)
+                lons_2d = lons_flat.reshape(nj, ni)
+                lat_1d = lats_2d[:, 0]
+                lon_1d = lons_2d[0, :]
+                self._coord_cache[grid_key] = (lat_1d, lon_1d)
+            except Exception:
+                return
 
         # Unit conversion formula
         arr_da = xr.DataArray(arr)

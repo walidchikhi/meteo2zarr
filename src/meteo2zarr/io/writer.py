@@ -11,6 +11,7 @@ from typing import Dict, List, Optional
 import numcodecs
 import numpy as np
 import xarray as xr
+import zarr
 
 from meteo2zarr.config import ConfigLoader
 
@@ -158,6 +159,64 @@ class ZarrWriter:
 
         if self.use_pyramids:
             self._write_pyramids(group_name, ds, output_path)
+
+    def write_step_group(self, group_name: str, ds: xr.Dataset, run_dir: Path, is_first: bool = False) -> Path:
+        """Write or append a single forecast timestep to a Zarr group store."""
+        output_path = run_dir / f"{group_name}.zarr"
+        run_dir.mkdir(parents=True, exist_ok=True)
+
+        ny = ds.sizes.get("latitude", ds.sizes.get("y", 256))
+        nx = ds.sizes.get("longitude", ds.sizes.get("x", 256))
+
+        spatial_chunks = {"time": 1}
+        if "latitude" in ds.dims:
+            spatial_chunks["latitude"] = min(256, ny)
+        elif "y" in ds.dims:
+            spatial_chunks["y"] = min(256, ny)
+
+        if "longitude" in ds.dims:
+            spatial_chunks["longitude"] = min(256, nx)
+        elif "x" in ds.dims:
+            spatial_chunks["x"] = min(256, nx)
+
+        ds = ds.chunk(spatial_chunks)
+
+        if is_first or not output_path.exists():
+            enc = {}
+            for v in ds.data_vars:
+                enc[v] = {"compressor": COMPRESSOR}
+            if "time" in ds.coords:
+                enc["time"] = {"units": "hours since 1970-01-01 00:00:00"}
+            ds.to_zarr(
+                str(output_path),
+                mode="w",
+                encoding=enc,
+                consolidated=False,
+            )
+        else:
+            ds.to_zarr(
+                str(output_path),
+                append_dim="time",
+                consolidated=False,
+            )
+        return output_path
+
+    def finalize_groups(self, run_dir: Path, group_names: List[str]) -> None:
+        """Consolidate metadata and optionally compute multi-scale pyramids for all groups."""
+        for gname in group_names:
+            output_path = run_dir / f"{gname}.zarr"
+            if output_path.exists():
+                try:
+                    zarr.consolidate_metadata(str(output_path))
+                except Exception as e:
+                    logger.warning("Could not consolidate metadata for %s: %s", gname, e)
+
+                if self.use_pyramids:
+                    try:
+                        gds = xr.open_zarr(str(output_path), consolidated=True)
+                        self._write_pyramids(gname, gds, output_path)
+                    except Exception as e:
+                        logger.warning("Pyramid generation failed for %s: %s", gname, e)
 
     def _compute_pyramid_factors(self, ny: int, nx: int) -> list:
         """Auto-compute coarsening factors so the coarsest level >= pyramid_min_size."""

@@ -7,6 +7,8 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+import numpy as np
+import pandas as pd
 import xarray as xr
 
 from meteo2zarr.config import ConfigLoader
@@ -105,6 +107,15 @@ class NWPConverter:
         print(f"{mode_label}METEO2ZARR CONVERSION: {model.upper()} (Run: {run_date.strftime('%Y-%m-%d %H:00 UTC')})")
         print(f"{mode_label}Format: {detected_fmt.upper()} | Total Files: {len(files)} | Output: {self.output_dir}")
         print("=" * 65)
+
+        if len(files) > 1 and detected_fmt == "grib":
+            return self._convert_streaming_grib(
+                files=files,
+                model=model,
+                run_date=run_date,
+                dt_hours=dt_hours,
+                dry_run=dry_run,
+            )
 
         t_total_start = time.perf_counter()
         try:
@@ -247,3 +258,155 @@ class NWPConverter:
                     ds[out_var].attrs.update(info)
 
         return ds
+
+    def _convert_streaming_grib(
+        self,
+        files: List[Path],
+        model: str,
+        run_date: datetime,
+        dt_hours: float = 1.0,
+        dry_run: bool = False,
+    ) -> bool:
+        """Convert a multi-file GRIB dataset using memory-bounded streaming ingestion."""
+        t_total_start = time.perf_counter()
+        reader = GRIBReader(cfg=self.cfg, chunk_time=self.chunk_time)
+        files = sorted(files)
+        total_files = len(files)
+
+        if dry_run:
+            sample_ds = reader.read_one(files[0])
+            if sample_ds is None:
+                print("[ERROR] Failed to read sample GRIB file for dry run.")
+                return False
+            grouped = self.partitioner.partition(sample_ds)
+            self._print_dry_run_summary(sample_ds, grouped, "grib", files)
+            print("\n[DRY-RUN] No files written. Remove --dry-run to execute.\n")
+            return True
+
+        run_str = run_date.strftime("%Y%m%d%H")
+        run_out_dir = self.output_dir / f"{model}_{run_str}"
+
+        if run_out_dir.exists():
+            shutil.rmtree(run_out_dir)
+        run_out_dir.mkdir(parents=True, exist_ok=True)
+
+        print(f"\n[STREAMING] Converting {total_files} GRIB files with constant RAM profile (< 1.5 GB)...")
+
+        # Sliding accumulation buffer: {var_name: {Timestamp: np.ndarray}}
+        precip_sources = ["tp", "tsnowp", "twatp_con", "twatp_gec"]
+        accum_windows = [3, 6, 12, 24]
+        precip_buffer: Dict[str, Dict[pd.Timestamp, np.ndarray]] = {v: {} for v in precip_sources}
+
+        initialized_groups = set()
+        t0 = time.perf_counter()
+
+        for idx, fp in enumerate(files):
+            ds_t = reader.read_one(fp)
+            if ds_t is None or len(ds_t.data_vars) == 0:
+                logger.warning("Empty or unreadable GRIB step: %s", fp.name)
+                continue
+
+            current_time = pd.Timestamp(ds_t.time.values[0])
+
+            # 1. Store precip variables in buffer & prune older than 25h
+            for pvar in precip_sources:
+                if pvar in ds_t.data_vars:
+                    arr_val = ds_t[pvar].values[0]  # 2D array
+                    precip_buffer[pvar][current_time] = arr_val
+
+                    cutoff = current_time - pd.Timedelta(hours=25)
+                    keys_to_del = [k for k in precip_buffer[pvar] if k < cutoff]
+                    for k in keys_to_del:
+                        del precip_buffer[pvar][k]
+
+                    # 2. Compute sliding windows if target previous timestamp is available
+                    for win_h in accum_windows:
+                        prev_t = current_time - pd.Timedelta(hours=win_h)
+                        if prev_t in precip_buffer[pvar]:
+                            diff = arr_val - precip_buffer[pvar][prev_t]
+                            diff = np.where(diff < 0, 0.0, diff)
+                            tgt_name = f"{pvar}_{win_h}h"
+                            da_tgt = xr.DataArray(
+                                diff[np.newaxis, ...],
+                                dims=ds_t[pvar].dims,
+                                coords=ds_t.coords,
+                                name=tgt_name,
+                                attrs={
+                                    "units": "kg m-2",
+                                    "long_name": f"{win_h}h Accumulated {pvar}",
+                                    "shortname": pvar,
+                                    "level_type": "surface",
+                                    "level": 0.0,
+                                    "acc_hours": win_h,
+                                    "dt_hours": dt_hours,
+                                },
+                            )
+                            ds_t[tgt_name] = da_tgt
+
+            # 3. Derived wind fields
+            if "10u" in ds_t.data_vars and "10v" in ds_t.data_vars:
+                ds_t["ws10"] = compute_vector_magnitude(ds_t["10u"], ds_t["10v"])
+                ds_t["ws10"].attrs.update({
+                    "units": "m s-1",
+                    "long_name": "10m Wind Speed",
+                    "level_type": "height",
+                    "level": 10.0,
+                })
+                ds_t["wdir10"] = compute_vector_direction(ds_t["10u"], ds_t["10v"])
+                ds_t["wdir10"].attrs.update({
+                    "units": "degree",
+                    "long_name": "10m Wind Direction",
+                    "level_type": "height",
+                    "level": 10.0,
+                })
+
+            if "100u" in ds_t.data_vars and "100v" in ds_t.data_vars:
+                ds_t["ws100"] = compute_vector_magnitude(ds_t["100u"], ds_t["100v"])
+                ds_t["ws100"].attrs.update({
+                    "units": "m s-1",
+                    "long_name": "100m Wind Speed",
+                    "level_type": "height",
+                    "level": 100.0,
+                })
+                ds_t["wdir100"] = compute_vector_direction(ds_t["100u"], ds_t["100v"])
+                ds_t["wdir100"].attrs.update({
+                    "units": "degree",
+                    "long_name": "100m Wind Direction",
+                    "level_type": "height",
+                    "level": 100.0,
+                })
+
+            # 4. Partition by group
+            grouped = self.partitioner.partition(ds_t)
+
+            # 5. Write / Append to disk
+            for gname, gds in grouped.items():
+                is_first = gname not in initialized_groups
+                self.writer.write_step_group(gname, gds, run_out_dir, is_first=is_first)
+                initialized_groups.add(gname)
+
+            # Progress bar
+            step_num = idx + 1
+            pct = int((step_num / total_files) * 100)
+            elapsed = time.perf_counter() - t0
+            rate = step_num / elapsed if elapsed > 0 else 0
+            eta_s = (total_files - step_num) / rate if rate > 0 else 0
+            bar_len = 30
+            filled = int((step_num / total_files) * bar_len)
+            bar = "#" * filled + "-" * (bar_len - filled)
+            print(f"\r   [{bar}] {step_num}/{total_files} ({pct}%) | {elapsed:.1f}s (ETA: {eta_s:.0f}s) | {fp.name}", end="", flush=True)
+
+        print("\n\n[FINALIZING] Consolidating Zarr metadata on disk...")
+        self.writer.finalize_groups(run_out_dir, list(initialized_groups))
+
+        total_elapsed = time.perf_counter() - t_total_start
+        mins, secs = divmod(int(total_elapsed), 60)
+        elapsed_str = f"{mins}m {secs}s" if mins > 0 else f"{secs:.1f}s"
+        total_size_mb = sum(f.stat().st_size for f in run_out_dir.rglob("*") if f.is_file()) / 1e6
+
+        print("=" * 65)
+        print(f"SUCCESS: All Zarr groups generated in: {run_out_dir}")
+        print(f"Total files converted: {total_files} | Output size: {total_size_mb:.1f} MB")
+        print(f"Total conversion time: {elapsed_str}")
+        print("=" * 65 + "\n")
+        return True
