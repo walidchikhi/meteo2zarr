@@ -2,11 +2,10 @@
     "description": "Configuration des groupes Zarr pour AROME/ALADIN/ARPEGE",
     "groups": {
         "surface": {
-            "description": "Paramètres de surface (Niveau 0, 2m, 10m, MeanSea)",
+            "description": "Paramètres de surface (Niveau 0, MeanSea)",
             "match": {
                 "level_types": [
                     "surface",
-                    "height",
                     "meanSea"
                 ],
                 "exclude": [
@@ -16,6 +15,14 @@
                     "RR24h",
                     "tmin",
                     "tmax"
+                ]
+            }
+        },
+        "height_alt": {
+            "description": "Niveaux de hauteur au-dessus du sol (AGL, en mètres)",
+            "match": {
+                "level_types": [
+                    "height"
                 ]
             }
         },

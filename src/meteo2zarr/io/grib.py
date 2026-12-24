@@ -175,6 +175,8 @@ class GRIBReader(BaseNWPReader):
 
             if ltype_std in ("isobaric", "pv") and lv > 0:
                 var_name = f"{sn_std}{lv}"
+            elif ltype_std == "height" and lv > 0:
+                var_name = f"{sn_std}{lv}m"
             elif lv > 0 and str(lv) not in sn_std:
                 var_name = f"{sn_std}{lv}"
             else:
