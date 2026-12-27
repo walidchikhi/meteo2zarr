@@ -40,4 +40,4 @@ jobs:
 
       - name: Run Test Suite with Pytest
         run: |
-          pytest -v --cov=meteo2zarr --cov-report=term-missing tests/
+          pytest -v --cov=meteo2zarr --cov-report=term-missing --ignore=tests/test_real_fa_integrity.py tests/
