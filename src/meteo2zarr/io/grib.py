@@ -196,9 +196,11 @@ class GRIBReader(BaseNWPReader):
             sn_std, ltype_std, lv = key
             lats, lons = b["lat"], b["lon"]
 
-            if ltype_std in ("isobaric", "pv") and lv > 0:
+            if ltype_std == "isobaric" and lv > 0:
+                var_name = f"{sn_std}{lv}p"
+            elif ltype_std == "pv" and lv > 0:
                 var_name = f"{sn_std}{lv}"
-            elif ltype_std == "height" and lv > 0:
+            elif ltype_std == "height" and lv > 0 and str(lv) not in sn_std:
                 var_name = f"{sn_std}{lv}m"
             elif lv > 0 and str(lv) not in sn_std:
                 var_name = f"{sn_std}{lv}"

@@ -206,7 +206,10 @@ class FAReader(BaseNWPReader):
                         if meta["level_type"] == "model_level":
                             var_key = f"{meta['shortname']}_s{int(meta['level_value']):03d}"
                         elif meta["level_type"] == "height":
-                            var_key = f"{meta['shortname']}{int(meta['level_value'])}m"
+                            lv_int = int(meta["level_value"])
+                            var_key = meta["shortname"] if str(lv_int) in meta["shortname"] else f"{meta['shortname']}{lv_int}m"
+                        elif meta["level_type"] == "isobaric":
+                            var_key = f"{meta['shortname']}{int(meta['level_value'])}p"
                         else:
                             var_key = f"{meta['shortname']}{int(meta['level_value'])}"
 
