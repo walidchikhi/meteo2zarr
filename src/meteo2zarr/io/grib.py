@@ -129,6 +129,9 @@ class GRIBReader(BaseNWPReader):
             level_val = 0
 
         ltype_std = self.ltype_map.get(ltype_grib, "surface")
+        # 2m and 10m diagnostics (2t, 2d, 2r, 10u, 10v, 10fg) belong to surface.zarr
+        if ltype_std == "height" and level_val in (2, 10):
+            ltype_std = "surface"
 
         try:
             date_int = eccodes.codes_get(msg, "dataDate", ktype=int)

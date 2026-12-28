@@ -426,14 +426,14 @@ class NWPConverter:
                 ds_t["ws10"].attrs.update({
                     "units": "m s-1",
                     "long_name": "10m Wind Speed",
-                    "level_type": "height",
+                    "level_type": "surface",
                     "level": 10.0,
                 })
                 ds_t["wdir10"] = compute_vector_direction(ds_t["10u"], ds_t["10v"])
                 ds_t["wdir10"].attrs.update({
                     "units": "degree",
                     "long_name": "10m Wind Direction",
-                    "level_type": "height",
+                    "level_type": "surface",
                     "level": 10.0,
                 })
 
