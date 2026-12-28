@@ -368,30 +368,42 @@ class NWPConverter:
             if crop_bbox is not None:
                 ds_t = crop_spatial_subdomain(ds_t, crop_bbox)
 
-            current_time = pd.Timestamp(ds_t.time.values[0])
+            time_vals = [pd.Timestamp(t) for t in ds_t.time.values]
 
             # 1. Store precip variables in buffer & prune older than 25h
             for pvar in precip_sources:
                 if pvar in ds_t.data_vars:
-                    arr_val = ds_t[pvar].values[0]  # 2D array
-                    precip_buffer[pvar][current_time] = arr_val
+                    p_da = ds_t[pvar]
+                    for t_idx, current_time in enumerate(time_vals):
+                        precip_buffer[pvar][current_time] = p_da.isel(time=t_idx).values
 
-                    cutoff = current_time - pd.Timedelta(hours=25)
+                    latest_time = max(time_vals)
+                    cutoff = latest_time - pd.Timedelta(hours=25)
                     keys_to_del = [k for k in precip_buffer[pvar] if k < cutoff]
                     for k in keys_to_del:
                         del precip_buffer[pvar][k]
 
-                    # 2. Compute sliding windows if target previous timestamp is available
+                    # 2. Compute sliding windows across all timesteps in ds_t
                     for win_h in accum_windows:
-                        prev_t = current_time - pd.Timedelta(hours=win_h)
-                        if prev_t in precip_buffer[pvar]:
-                            diff = arr_val - precip_buffer[pvar][prev_t]
-                            diff = np.where(diff < 0, 0.0, diff)
+                        acc_slices = []
+                        has_any = False
+                        for t_idx, current_time in enumerate(time_vals):
+                            prev_t = current_time - pd.Timedelta(hours=win_h)
+                            if prev_t in precip_buffer[pvar]:
+                                diff = precip_buffer[pvar][current_time] - precip_buffer[pvar][prev_t]
+                                diff = np.where(diff < 0, 0.0, diff).astype(np.float32)
+                                acc_slices.append(diff)
+                                has_any = True
+                            else:
+                                acc_slices.append(np.full(p_da.shape[1:], np.nan, dtype=np.float32))
+
+                        if has_any:
+                            acc_arr = np.stack(acc_slices, axis=0)
                             tgt_name = f"{pvar}_{win_h}h"
                             da_tgt = xr.DataArray(
-                                diff[np.newaxis, ...],
-                                dims=ds_t[pvar].dims,
-                                coords=ds_t.coords,
+                                acc_arr,
+                                dims=p_da.dims,
+                                coords=p_da.coords,
                                 name=tgt_name,
                                 attrs={
                                     "units": "mm",
