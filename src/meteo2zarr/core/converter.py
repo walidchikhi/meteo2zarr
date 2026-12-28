@@ -73,6 +73,7 @@ class NWPConverter:
         dry_run: bool = False,
         crop_bbox: Optional[Tuple[float, float, float, float] | str] = None,
         input_dir: Optional[str | Path] = None,
+        incremental: bool = False,
     ) -> bool:
         """Run complete conversion workflow for a given model run or single file.
 
@@ -124,6 +125,7 @@ class NWPConverter:
                 dt_hours=dt_hours,
                 dry_run=dry_run,
                 crop_bbox=parsed_bbox,
+                incremental=incremental,
             )
 
         t_total_start = time.perf_counter()
@@ -282,6 +284,7 @@ class NWPConverter:
         dt_hours: float = 1.0,
         dry_run: bool = False,
         crop_bbox: Optional[Tuple[float, float, float, float]] = None,
+        incremental: bool = False,
     ) -> bool:
         """Convert a multi-file GRIB dataset using memory-bounded streaming ingestion."""
         t_total_start = time.perf_counter()
@@ -455,6 +458,22 @@ class NWPConverter:
 
             # 5. Write / Append to disk
             for gname, gds in grouped.items():
+                if incremental:
+                    zdir = run_out_dir / f"{gname}.zarr"
+                    if gname not in initialized_groups and zdir.exists():
+                        initialized_groups.add(gname)
+                    if zdir.exists() and "time" in gds.dims:
+                        try:
+                            ds_ex = xr.open_zarr(str(zdir), consolidated=False)
+                            if "time" in ds_ex.coords:
+                                ex_set = {pd.Timestamp(t) for t in ds_ex["time"].values}
+                                keep_mask = [pd.Timestamp(t) not in ex_set for t in gds["time"].values]
+                                if not any(keep_mask):
+                                    continue
+                                if not all(keep_mask):
+                                    gds = gds.isel(time=keep_mask)
+                        except Exception:
+                            pass
                 is_first = gname not in initialized_groups
                 self.writer.write_step_group(gname, gds, run_out_dir, is_first=is_first)
                 initialized_groups.add(gname)

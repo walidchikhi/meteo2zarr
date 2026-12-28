@@ -58,6 +58,12 @@ def main() -> None:
         default=None,
         help="Crop to a spatial bounding box. Format: 'latmin,latmax,lonmin,lonmax' or 'lonmin=-5, lonmax=10, latmin=30, latmax=45'.",
     )
+    conv_parser.add_argument(
+        "--incremental",
+        action="store_true",
+        default=False,
+        help="Incremental mode: skip timesteps already present in existing Zarr stores and append only new timesteps.",
+    )
 
     # 2. What (inspect) subcommand 
     what_parser = subparsers.add_parser("what", help="Ask what's inside a Zarr resource (similar to epy_what)")
@@ -154,6 +160,7 @@ def main() -> None:
             dt_hours=args.dt_hours,
             dry_run=args.dry_run,
             crop_bbox=crop_bbox,
+            incremental=args.incremental,
         )
         sys.exit(0 if ok else 1)
 
